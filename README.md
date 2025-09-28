@@ -39,15 +39,30 @@ cd formchat
 ```
 
 2. **Backend Setup**
+
+#### Option A: Script Automatique (Recommandé pour débuter)
+```bash
+./setup-dev.sh
+```
+
+#### Option B: Installation Manuelle avec requirements.txt
 ```bash
 # Using uv (recommended)
 uv venv
 uv pip install -r requirements.txt
+uv pip install -r requirements-dev.txt
 
 # Or using pip
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
+pip install -r requirements-dev.txt
+```
+
+#### Option C: Installation Moderne avec pyproject.toml
+```bash
+# Installation complète en mode développement
+uv pip install -e ".[dev]"
 ```
 
 3. **Frontend Setup**
@@ -309,6 +324,13 @@ The application includes comprehensive monitoring:
 - [Plugin Development](docs/plugins.md)
 - [Deployment Guide](docs/deployment.md)
 - [Contributing Guidelines](CONTRIBUTING.md)
+
+## 📚 Documentation
+
+- **Migration Guide** : [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) - Guide pour passer de requirements.txt à pyproject.toml
+- **Development Guide** : [docs/development.md](./docs/development.md) - Guide de développement
+- **API Documentation** : [docs/api.md](./docs/api.md) - Documentation de l'API
+- **Plugin Development** : [docs/plugins.md](./docs/plugins.md) - Développement de plugins
 
 ## 🤝 Contributing
 
