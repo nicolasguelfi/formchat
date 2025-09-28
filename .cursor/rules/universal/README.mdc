@@ -1,0 +1,145 @@
+---
+title: "Universal Development Rules"
+description: "Règles universelles pour tout développement informatique"
+priority: 1
+category: "universal"
+tags: ["universal", "development", "patterns", "architecture"]
+globs: ["**/*"]
+dependencies: []
+referenced_by: ["python/README.mdc", "project/README.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# Universal Development Rules
+
+## Vue d'ensemble
+Ces règles s'appliquent à **TOUT projet informatique**, quel que soit le langage, le framework ou le domaine. Elles constituent la base universelle du développement logiciel.
+
+## 🏗️ Structure des Règles Universelles
+
+### **development/** - Patterns de Développement
+- `error-handling.mdc` - Gestion d'erreurs standardisée
+- `logging.mdc` - Logging structuré et configurable  
+- `validation.mdc` - Validation de données avec résultats détaillés
+- `async.mdc` - Gestion des opérations asynchrones
+- `style.mdc` - Standards de code et conventions
+- `patterns-index.mdc` - Index des patterns réutilisables
+
+### **security/** - Sécurité Universelle
+- `encryption.mdc` - Chiffrement des données sensibles
+- `secure-validation.mdc` - Validation sécurisée contre XSS/SQL Injection
+- `compliance.mdc` - Conformité RGPD et gestion des consentements
+
+### **infrastructure/** - Infrastructure et Résilience
+- `resilience.mdc` - Rate limiting, health checks, circuit breaker, retry
+- `monitoring.mdc` - Collecte de métriques et monitoring système
+- `caching.mdc` - Système de cache avec sérialisation
+
+### **devops/** - DevOps Génériques
+- `deployment.mdc` - Déploiement et pratiques DevOps
+- `testing.mdc` - Stratégie et implémentation des tests
+- `documentation.mdc` - Standards et pratiques de documentation
+
+### **tools/** - Outils Universels
+- `terminal.mdc` - Règles pour l'utilisation du terminal
+
+### **organization/** - Organisation
+- `structure.mdc` - Organisation des dossiers et fichiers
+
+## 🎯 Objectifs des Règles Universelles
+
+### **1. Réutilisabilité**
+- Applicables à tout projet (web, mobile, desktop, API, etc.)
+- Indépendantes du langage de programmation
+- Patterns éprouvés et standardisés
+
+### **2. Qualité**
+- Gestion d'erreurs robuste
+- Logging structuré pour le debugging
+- Validation de données fiable
+- Sécurité par défaut
+
+### **3. Maintenabilité**
+- Code lisible et documenté
+- Architecture modulaire
+- Tests automatisés
+- Documentation à jour
+
+### **4. Performance**
+- Opérations asynchrones
+- Cache intelligent
+- Monitoring proactif
+- Optimisations ciblées
+
+## 🔗 Relations avec les Autres Niveaux
+
+### **Universal → Python**
+Les règles Python étendent les règles universelles avec des spécificités Python :
+```python
+# Universal: Gestion d'erreurs
+class BaseError(Exception):
+    pass
+
+# Python: Spécifique à Python
+from typing import Optional
+class PythonError(BaseError):
+    def __init__(self, message: str, traceback: Optional[str] = None):
+        super().__init__(message)
+        self.traceback = traceback
+```
+
+### **Universal → Project**
+Les règles projet utilisent les règles universelles et Python :
+```python
+# Universal: Patterns de base
+from universal.development.error_handling import BaseError, handle_errors
+
+# Python: Framework spécifique
+from python.frameworks.fastapi import FastAPI
+
+# Project: Logique métier
+class FormChatError(BaseError):
+    pass
+```
+
+## 📋 Guide d'Utilisation
+
+### **Pour les Développeurs**
+1. **Commencer par les règles universelles** - Base solide
+2. **Ajouter les règles Python** - Spécificités du langage
+3. **Intégrer les règles projet** - Logique métier
+
+### **Pour Cursor**
+1. **Charger les règles universelles** en priorité
+2. **Enrichir avec les règles Python** selon le contexte
+3. **Spécialiser avec les règles projet** pour le domaine
+
+### **Pour la Maintenance**
+1. **Modifier les règles universelles** → Impact sur tous les projets
+2. **Adapter les règles Python** → Impact sur tous les projets Python
+3. **Personnaliser les règles projet** → Impact local uniquement
+
+## 🚀 Avantages de cette Organisation
+
+### **1. Séparation des Préoccupations**
+- ✅ **Universelles** : Patterns génériques réutilisables
+- ✅ **Python** : Spécificités du langage et frameworks
+- ✅ **Projet** : Logique métier et stack technique
+
+### **2. Évolutivité**
+- ✅ **Ajout de nouveaux projets** → Réutilisation des règles universelles
+- ✅ **Changement de stack** → Adaptation des règles Python
+- ✅ **Évolution métier** → Modification des règles projet
+
+### **3. Maintenance**
+- ✅ **Correction universelle** → Bénéfice sur tous les projets
+- ✅ **Amélioration Python** → Bénéfice sur tous les projets Python
+- ✅ **Optimisation projet** → Bénéfice local
+
+### **4. Performance Cursor**
+- ✅ **Chargement ciblé** selon le contexte
+- ✅ **Contexte enrichi** avec les bonnes règles
+- ✅ **Génération précise** adaptée au niveau d'abstraction
+
+Cette organisation garantit une séparation claire des objectifs et une réutilisabilité maximale des règles de développement.

@@ -1,0 +1,248 @@
+---
+title: "Python Development Rules"
+description: "Règles spécifiques au développement Python"
+priority: 2
+category: "python"
+tags: ["python", "frameworks", "patterns", "libraries"]
+globs: ["**/*.py", "**/requirements.txt", "**/pyproject.toml"]
+dependencies: ["universal/README.mdc"]
+referenced_by: ["project/README.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# Python Development Rules
+
+## Vue d'ensemble
+Ces règles s'appliquent spécifiquement au **développement Python**. Elles étendent les règles universelles avec des patterns, frameworks et outils spécifiques à Python.
+
+## 🐍 Structure des Règles Python
+
+### **patterns/** - Patterns Python
+- `advanced.mdc` - Patterns avancés (Configuration, Cache, Monitoring, MCP)
+- `async.mdc` - Patterns asynchrones spécifiques à Python
+- `decorators.mdc` - Patterns de décorateurs
+- `context-managers.mdc` - Gestionnaires de contexte
+
+### **frameworks/** - Frameworks Python
+- `fastapi.mdc` - Patterns FastAPI et conventions
+- `pydantic.mdc` - Génération et validation des modèles Pydantic
+- `validation.mdc` - Extensions JSON Schema et validation
+- `sqlalchemy.mdc` - Patterns ORM et base de données
+
+### **libraries/** - Bibliothèques Python
+- `redis.mdc` - Stratégies de cache Redis
+- `requests.mdc` - Patterns HTTP et API
+- `celery.mdc` - Patterns de tâches asynchrones
+- `logging.mdc` - Configuration avancée du logging
+
+### **performance/** - Performance Python
+- `optimization.mdc` - Optimisation des performances Python
+- `profiling.mdc` - Profiling et analyse de performance
+- `memory.mdc` - Gestion mémoire et garbage collection
+
+## 🎯 Objectifs des Règles Python
+
+### **1. Spécificités Python**
+- Utilisation optimale des features Python (type hints, async/await, etc.)
+- Patterns idiomatiques Python
+- Gestion des dépendances avec `uv`
+- Configuration avec `pyproject.toml`
+
+### **2. Frameworks et Bibliothèques**
+- FastAPI pour les APIs REST
+- Pydantic pour la validation
+- SQLAlchemy pour l'ORM
+- Redis pour le cache
+- LangGraph pour les agents IA
+
+### **3. Performance Python**
+- Optimisation des performances
+- Gestion mémoire efficace
+- Profiling et monitoring
+- Cache intelligent
+
+### **4. Qualité du Code**
+- Type hints obligatoires
+- Documentation avec docstrings
+- Tests avec pytest
+- Linting avec ruff/flake8
+
+## 🔗 Relations avec les Autres Niveaux
+
+### **Universal → Python**
+Extension des patterns universels avec des spécificités Python :
+```python
+# Universal: Gestion d'erreurs générique
+class BaseError(Exception):
+    pass
+
+# Python: Spécifique à Python avec type hints
+from typing import Optional, Dict, Any
+from datetime import datetime
+
+class PythonError(BaseError):
+    def __init__(
+        self, 
+        message: str, 
+        traceback: Optional[str] = None,
+        context: Optional[Dict[str, Any]] = None
+    ):
+        super().__init__(message)
+        self.traceback = traceback
+        self.context = context or {}
+        self.timestamp = datetime.utcnow()
+```
+
+### **Python → Project**
+Les règles projet utilisent les frameworks Python :
+```python
+# Python: Framework FastAPI
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+# Project: Logique métier avec FastAPI
+app = FastAPI(title="FormChat API")
+
+class ChatRequest(BaseModel):
+    message: str
+    session_id: str
+
+@app.post("/chat")
+async def chat_endpoint(request: ChatRequest):
+    # Logique spécifique au projet
+    pass
+```
+
+## 📋 Patterns Python Spécifiques
+
+### **1. Type Hints et Validation**
+```python
+from typing import List, Optional, Union, Dict, Any
+from pydantic import BaseModel, Field, validator
+
+class UserModel(BaseModel):
+    id: int
+    name: str = Field(..., min_length=2, max_length=100)
+    email: str = Field(..., regex=r'^[\w\.-]+@[\w\.-]+\.\w+$')
+    age: Optional[int] = Field(None, ge=0, le=150)
+    
+    @validator('name')
+    def validate_name(cls, v):
+        return v.strip().title()
+```
+
+### **2. Async/Await Patterns**
+```python
+import asyncio
+from typing import List, Any
+
+class AsyncProcessor:
+    async def process_items(self, items: List[Any]) -> List[Any]:
+        """Traitement asynchrone avec gestion d'erreurs"""
+        tasks = [self.process_item(item) for item in items]
+        return await asyncio.gather(*tasks, return_exceptions=True)
+    
+    async def process_item(self, item: Any) -> Any:
+        """Traitement d'un élément avec retry"""
+        for attempt in range(3):
+            try:
+                return await self._process_single_item(item)
+            except Exception as e:
+                if attempt == 2:
+                    raise
+                await asyncio.sleep(2 ** attempt)
+```
+
+### **3. Configuration avec Pydantic**
+```python
+from pydantic import BaseSettings, Field
+from typing import Optional
+
+class Settings(BaseSettings):
+    """Configuration de l'application"""
+    
+    # Base de données
+    database_url: str = Field(..., env="DATABASE_URL")
+    redis_url: str = Field(..., env="REDIS_URL")
+    
+    # API
+    api_host: str = Field("0.0.0.0", env="API_HOST")
+    api_port: int = Field(8000, env="API_PORT")
+    
+    # Sécurité
+    secret_key: str = Field(..., env="SECRET_KEY")
+    jwt_expiration: int = Field(3600, env="JWT_EXPIRATION")
+    
+    class Config:
+        env_file = ".env"
+        case_sensitive = False
+
+settings = Settings()
+```
+
+### **4. Cache avec Redis**
+```python
+import redis
+import json
+from typing import Optional, Any
+from functools import wraps
+
+redis_client = redis.from_url(settings.redis_url)
+
+def cache_result(expiration: int = 3600):
+    """Décorateur de cache Redis"""
+    def decorator(func):
+        @wraps(func)
+        async def wrapper(*args, **kwargs):
+            # Génération de la clé de cache
+            cache_key = f"{func.__name__}:{hash(str(args) + str(kwargs))}"
+            
+            # Tentative de récupération du cache
+            cached = redis_client.get(cache_key)
+            if cached:
+                return json.loads(cached)
+            
+            # Exécution de la fonction
+            result = await func(*args, **kwargs)
+            
+            # Mise en cache
+            redis_client.setex(
+                cache_key, 
+                expiration, 
+                json.dumps(result, default=str)
+            )
+            
+            return result
+        return wrapper
+    return decorator
+```
+
+## 🚀 Avantages des Règles Python
+
+### **1. Spécificités du Langage**
+- ✅ **Type hints** pour la sécurité des types
+- ✅ **Async/await** pour les performances
+- ✅ **Décorateurs** pour la réutilisabilité
+- ✅ **Context managers** pour la gestion des ressources
+
+### **2. Écosystème Python**
+- ✅ **FastAPI** pour les APIs modernes
+- ✅ **Pydantic** pour la validation
+- ✅ **SQLAlchemy** pour l'ORM
+- ✅ **Redis** pour le cache
+- ✅ **LangGraph** pour l'IA
+
+### **3. Outils de Développement**
+- ✅ **uv** pour la gestion des dépendances
+- ✅ **pytest** pour les tests
+- ✅ **ruff** pour le linting
+- ✅ **mypy** pour la vérification des types
+
+### **4. Performance et Qualité**
+- ✅ **Optimisations Python** spécifiques
+- ✅ **Profiling** et monitoring
+- ✅ **Gestion mémoire** efficace
+- ✅ **Cache intelligent** avec Redis
+
+Cette organisation garantit une utilisation optimale de Python tout en respectant les patterns universels de développement.

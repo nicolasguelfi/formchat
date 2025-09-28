@@ -1,0 +1,674 @@
+---
+title: "LobeChat Frontend Components and Plugins Rules"
+description: "Composants LobeChat, plugins personnalisés et interface utilisateur pour le chatbot FormChat"
+priority: 2
+category: "frontend"
+tags: ["lobechat", "frontend", "plugins", "ui", "chatbot", "websocket"]
+globs: ["frontend/**/*.py", "frontend/**/*.js", "frontend/**/*.ts", "frontend/**/*.tsx", "**/*_plugin.py", "**/*_component.py"]
+dependencies: ["universal/development/error-handling.mdc", "project/features/i18n.mdc", "project/stack/langgraph.mdc"]
+referenced_by: ["python/frameworks/fastapi.mdc", "project/tools/mcp.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# LobeChat Frontend Components and Plugins Rules
+
+## Imports and References
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+- REFERENCE: universal/development/error-handling.mdc#LoggingPattern
+- REFERENCE: project/features/i18n.mdc#MultiLanguageSupport
+- REFERENCE: project/stack/langgraph.mdc#LangGraphIntegration
+
+## Architecture Frontend LobeChat
+
+### **Technologies utilisées**
+- **LobeChat** : Framework principal pour l'interface chatbot avec plugins
+- **React/TypeScript** : Interface utilisateur moderne et réactive
+- **WebSocket** : Communication temps réel avec LangGraph
+- **Plugin System** : Architecture modulaire pour FormChat
+- **Themes & Personas** : Système avancé de personnalisation
+
+### **Structure des Plugins FormChat**
+
+#### **Base Plugin Pattern**
+```python
+# Utilisation des patterns communs
+from .common_patterns import BaseError, logger, handle_errors
+from .i18n_multilingual import get_translation
+from typing import Dict, List, Optional, Any, AsyncGenerator
+import json
+import asyncio
+from datetime import datetime
+
+class LobeChatError(BaseError):
+    """Erreur LobeChat"""
+    pass
+
+class BaseFormChatPlugin:
+    """Plugin de base pour FormChat dans LobeChat"""
+    
+    def __init__(self, plugin_id: str, config: Dict[str, Any] = None):
+        self.plugin_id = plugin_id
+        self.config = config or {}
+        self.logger = logger
+        self.translations = get_translation()  # REFERENCE: project/features/i18n.mdc
+        self.websocket_client = None
+    
+    @handle_errors  # REFERENCE: universal/development/error-handling.mdc
+    async def initialize(self, lobechat_api) -> bool:
+        """Initialisation du plugin"""
+        self.logger.debug(f"Initializing plugin: {self.plugin_id}")
+        
+        # Connexion WebSocket vers LangGraph
+        self.websocket_client = await self._connect_to_langgraph()
+        
+        # Enregistrement du plugin dans LobeChat
+        await lobechat_api.register_plugin(self)
+        
+        return True
+    
+    async def _connect_to_langgraph(self):
+        """Connexion WebSocket vers LangGraph backend"""
+        # REFERENCE: project/stack/langgraph.mdc
+        websocket_url = self.config.get('langgraph_websocket_url', 'ws://localhost:8000/ws')
+        # Implementation WebSocket connection
+        pass
+    
+    async def process_message(self, message: Dict[str, Any]) -> Dict[str, Any]:
+        """Traitement des messages utilisateur"""
+        raise NotImplementedError("Subclasses must implement process_message")
+    
+    def get_translated_text(self, key: str, **params) -> str:
+        """Récupération de texte traduit"""
+        return self.translations.get(key, key).format(**params)
+```
+
+#### **FormChat Agent Plugin**
+```python
+class FormChatAgentPlugin(BaseFormChatPlugin):
+    """Plugin principal FormChat pour LobeChat"""
+    
+    def __init__(self, form_schema: Dict[str, Any], **kwargs):
+        super().__init__("formchat_agent", **kwargs)
+        self.form_schema = form_schema
+        self.current_step = 0
+        self.user_responses = {}
+        self.conversation_state = "greeting"
+        self.conditional_logic = ConditionalLogicEngine(form_schema)
+    
+    async def process_message(self, message: Dict[str, Any]) -> Dict[str, Any]:
+        """Traitement des messages utilisateur"""
+        
+        user_input = message.get('content', '')
+        message_type = message.get('type', 'text')
+        
+        # Détermination du contexte conversationnel
+        if self.conversation_state == "greeting":
+            return await self._handle_greeting(user_input)
+        elif self.conversation_state == "field_collection":
+            return await self._handle_field_collection(user_input, message_type)
+        elif self.conversation_state == "validation":
+            return await self._handle_validation(user_input)
+        elif self.conversation_state == "completion":
+            return await self._handle_completion(user_input)
+        
+        return {
+            "type": "error",
+            "content": self.get_translated_text("chat.unexpected_state")
+        }
+    
+    async def _handle_greeting(self, user_input: str) -> Dict[str, Any]:
+        """Gestion de l'accueil"""
+        
+        # Envoi vers LangGraph Orchestrator
+        orchestrator_response = await self._send_to_langgraph({
+            "type": "greeting",
+            "user_input": user_input,
+            "form_schema": self.form_schema
+        })
+        
+        if orchestrator_response.get("ready_for_form"):
+            self.conversation_state = "field_collection"
+            current_field = self._get_current_field()
+            
+            return {
+                "type": "agent_response",
+                "content": orchestrator_response.get("message"),
+                "metadata": {
+                    "conversation_state": self.conversation_state,
+                    "current_field": current_field,
+                    "progress": self._calculate_progress()
+                }
+            }
+        
+        return {
+            "type": "agent_response",
+            "content": orchestrator_response.get("message", self.get_translated_text("chat.welcome"))
+        }
+    
+    async def _handle_field_collection(self, user_input: str, message_type: str) -> Dict[str, Any]:
+        """Gestion de la collecte des champs"""
+        
+        current_field = self._get_current_field()
+        if not current_field:
+            return await self._handle_completion(user_input)
+        
+        # Validation avec LangGraph Validator
+        validation_response = await self._send_to_langgraph({
+            "type": "field_validation",
+            "field_config": current_field,
+            "user_input": user_input,
+            "message_type": message_type,
+            "form_data": self.user_responses
+        })
+        
+        if validation_response.get("is_valid"):
+            # Champ validé
+            field_name = list(self.form_schema.get('properties', {}).keys())[self.current_step]
+            self.user_responses[field_name] = validation_response.get("processed_value")
+            
+            # Calculs dynamiques si nécessaire
+            if 'x-calculations' in self.form_schema:
+                calculation_response = await self._send_to_langgraph({
+                    "type": "calculate",
+                    "form_data": self.user_responses,
+                    "calculations": self.form_schema['x-calculations']
+                })
+                self.user_responses.update(calculation_response.get("calculated_fields", {}))
+            
+            # Passage au champ suivant
+            self.current_step += 1
+            
+            # Vérification des conditions pour le prochain champ
+            next_field = self._get_current_field()
+            if next_field:
+                conditional_response = await self._handle_conditional_logic(next_field)
+                if conditional_response.get("skip_field"):
+                    self.current_step += 1
+                    next_field = self._get_current_field()
+            
+            if next_field:
+                return {
+                    "type": "agent_response",
+                    "content": validation_response.get("success_message", 
+                                                     self.get_translated_text("chat.field_success")),
+                    "metadata": {
+                        "conversation_state": self.conversation_state,
+                        "current_field": next_field,
+                        "progress": self._calculate_progress(),
+                        "calculated_fields": calculation_response.get("calculated_fields", {})
+                    }
+                }
+            else:
+                # Formulaire terminé
+                self.conversation_state = "completion"
+                return await self._handle_completion(user_input)
+        else:
+            # Erreur de validation
+            return {
+                "type": "validation_error",
+                "content": validation_response.get("error_message"),
+                "metadata": {
+                    "field_config": current_field,
+                    "suggestions": validation_response.get("suggestions", [])
+                }
+            }
+    
+    async def _send_to_langgraph(self, message: Dict[str, Any]) -> Dict[str, Any]:
+        """Envoi de message vers LangGraph via WebSocket"""
+        # REFERENCE: project/stack/langgraph.mdc
+        if not self.websocket_client:
+            await self._connect_to_langgraph()
+        
+        await self.websocket_client.send(json.dumps(message))
+        response = await self.websocket_client.recv()
+        return json.loads(response)
+    
+    def _get_current_field(self) -> Optional[Dict[str, Any]]:
+        """Récupération du champ actuel"""
+        properties = self.form_schema.get('properties', {})
+        field_names = list(properties.keys())
+        
+        if self.current_step < len(field_names):
+            field_name = field_names[self.current_step]
+            return properties[field_name]
+        return None
+    
+    def _calculate_progress(self) -> Dict[str, Any]:
+        """Calcul du progrès du formulaire"""
+        total_fields = len(self.form_schema.get('properties', {}))
+        return {
+            "current_step": self.current_step + 1,
+            "total_steps": total_fields,
+            "percentage": int((self.current_step / total_fields) * 100) if total_fields > 0 else 0,
+            "completed_fields": list(self.user_responses.keys())
+        }
+```
+
+#### **File Upload Plugin**
+```python
+class FileUploadPlugin(BaseFormChatPlugin):
+    """Plugin de gestion des fichiers pour FormChat"""
+    
+    def __init__(self, **kwargs):
+        super().__init__("file_upload", **kwargs)
+        self.supported_formats = ['pdf', 'jpg', 'png', 'docx', 'txt']
+        self.max_file_size = 10 * 1024 * 1024  # 10MB
+    
+    async def process_message(self, message: Dict[str, Any]) -> Dict[str, Any]:
+        """Traitement des uploads de fichiers"""
+        
+        if message.get('type') != 'file_upload':
+            return {"type": "error", "content": "Invalid message type for file upload"}
+        
+        file_data = message.get('file_data')
+        file_info = message.get('file_info', {})
+        
+        # Validation du fichier
+        validation_result = await self._validate_file(file_data, file_info)
+        if not validation_result['is_valid']:
+            return {
+                "type": "validation_error",
+                "content": validation_result['error_message']
+            }
+        
+        # Envoi vers LangGraph File Processor
+        processor_response = await self._send_to_langgraph({
+            "type": "file_processing",
+            "file_data": file_data,
+            "file_info": file_info,
+            "form_context": message.get('form_context', {})
+        })
+        
+        if processor_response.get("processing_successful"):
+            return {
+                "type": "file_success",
+                "content": self.get_translated_text("file.upload_success"),
+                "metadata": {
+                    "file_id": processor_response.get("file_id"),
+                    "processed_data": processor_response.get("extracted_data"),
+                    "preview_url": processor_response.get("preview_url")
+                }
+            }
+        else:
+            return {
+                "type": "processing_error",
+                "content": processor_response.get("error_message", 
+                                                 self.get_translated_text("file.processing_error"))
+            }
+    
+    async def _validate_file(self, file_data: bytes, file_info: Dict[str, Any]) -> Dict[str, Any]:
+        """Validation du fichier"""
+        
+        file_size = len(file_data)
+        file_extension = file_info.get('extension', '').lower()
+        
+        # Vérification de la taille
+        if file_size > self.max_file_size:
+            return {
+                "is_valid": False,
+                "error_message": self.get_translated_text("file.too_large", 
+                                                        size=f"{self.max_file_size / (1024*1024):.1f}MB")
+            }
+        
+        # Vérification du format
+        if file_extension not in self.supported_formats:
+            return {
+                "is_valid": False,
+                "error_message": self.get_translated_text("file.unsupported_format", 
+                                                        formats=", ".join(self.supported_formats))
+            }
+        
+        return {"is_valid": True}
+```
+
+#### **Real-time Validation Plugin**
+```python
+class RealTimeValidationPlugin(BaseFormChatPlugin):
+    """Plugin de validation temps réel"""
+    
+    def __init__(self, **kwargs):
+        super().__init__("realtime_validation", **kwargs)
+        self.validation_cache = {}
+    
+    async def process_message(self, message: Dict[str, Any]) -> Dict[str, Any]:
+        """Traitement de la validation temps réel"""
+        
+        if message.get('type') != 'realtime_validation':
+            return {"type": "error", "content": "Invalid message type for validation"}
+        
+        field_value = message.get('field_value')
+        field_config = message.get('field_config', {})
+        form_data = message.get('form_data', {})
+        
+        # Validation locale rapide
+        local_validation = self._validate_locally(field_value, field_config)
+        if not local_validation['is_valid']:
+            return {
+                "type": "validation_feedback",
+                "is_valid": False,
+                "message": local_validation['message'],
+                "severity": "error"
+            }
+        
+        # Validation avancée via LangGraph si nécessaire
+        if field_config.get('x-validation', {}).get('advanced'):
+            advanced_validation = await self._validate_advanced(field_value, field_config, form_data)
+            if not advanced_validation['is_valid']:
+                return {
+                    "type": "validation_feedback",
+                    "is_valid": False,
+                    "message": advanced_validation['message'],
+                    "severity": "warning"
+                }
+        
+        return {
+            "type": "validation_feedback",
+            "is_valid": True,
+            "message": self.get_translated_text("validation.valid"),
+            "severity": "success"
+        }
+    
+    def _validate_locally(self, value: Any, field_config: Dict[str, Any]) -> Dict[str, Any]:
+        """Validation locale rapide"""
+        
+        field_type = field_config.get('type', 'string')
+        
+        # Validation de type
+        if field_type == 'string' and not isinstance(value, str):
+            return {"is_valid": False, "message": self.get_translated_text("validation.type_string")}
+        elif field_type == 'integer' and not isinstance(value, int):
+            return {"is_valid": False, "message": self.get_translated_text("validation.type_integer")}
+        elif field_type == 'number' and not isinstance(value, (int, float)):
+            return {"is_valid": False, "message": self.get_translated_text("validation.type_number")}
+        
+        # Validation de longueur
+        if field_type == 'string' and isinstance(value, str):
+            max_length = field_config.get('maxLength')
+            min_length = field_config.get('minLength')
+            
+            if max_length and len(value) > max_length:
+                return {"is_valid": False, 
+                       "message": self.get_translated_text("validation.max_length", length=max_length)}
+            
+            if min_length and len(value) < min_length:
+                return {"is_valid": False, 
+                       "message": self.get_translated_text("validation.min_length", length=min_length)}
+        
+        # Validation de format
+        if field_config.get('format') == 'email':
+            import re
+            email_pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+            if not re.match(email_pattern, value):
+                return {"is_valid": False, 
+                       "message": self.get_translated_text("validation.email_format")}
+        
+        return {"is_valid": True}
+    
+    async def _validate_advanced(self, value: Any, field_config: Dict[str, Any], 
+                               form_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Validation avancée via LangGraph"""
+        
+        validation_response = await self._send_to_langgraph({
+            "type": "advanced_validation",
+            "field_value": value,
+            "field_config": field_config,
+            "form_data": form_data
+        })
+        
+        return validation_response
+```
+
+#### **Progress Tracker Plugin**
+```python
+class ProgressTrackerPlugin(BaseFormChatPlugin):
+    """Plugin de suivi de progression"""
+    
+    def __init__(self, **kwargs):
+        super().__init__("progress_tracker", **kwargs)
+        self.progress_data = {
+            "start_time": None,
+            "current_step": 0,
+            "completed_steps": [],
+            "estimated_completion": None
+        }
+    
+    async def process_message(self, message: Dict[str, Any]) -> Dict[str, Any]:
+        """Mise à jour du suivi de progression"""
+        
+        if message.get('type') != 'progress_update':
+            return {"type": "error", "content": "Invalid message type for progress tracking"}
+        
+        update_data = message.get('progress_data', {})
+        self.progress_data.update(update_data)
+        
+        # Calcul des métriques de progression
+        progress_metrics = self._calculate_progress_metrics()
+        
+        return {
+            "type": "progress_update",
+            "content": progress_metrics,
+            "metadata": {
+                "timestamp": datetime.utcnow().isoformat(),
+                "session_id": message.get('session_id')
+            }
+        }
+    
+    def _calculate_progress_metrics(self) -> Dict[str, Any]:
+        """Calcul des métriques de progression"""
+        
+        current_time = datetime.utcnow()
+        elapsed_time = None
+        
+        if self.progress_data["start_time"]:
+            start_time = datetime.fromisoformat(self.progress_data["start_time"])
+            elapsed_time = (current_time - start_time).total_seconds()
+        
+        # Estimation du temps restant
+        if self.progress_data["current_step"] > 0 and elapsed_time:
+            avg_time_per_step = elapsed_time / self.progress_data["current_step"]
+            remaining_steps = self.progress_data.get("total_steps", 0) - self.progress_data["current_step"]
+            estimated_remaining = avg_time_per_step * remaining_steps
+        else:
+            estimated_remaining = None
+        
+        return {
+            "current_step": self.progress_data["current_step"],
+            "total_steps": self.progress_data.get("total_steps", 0),
+            "percentage": int((self.progress_data["current_step"] / 
+                             max(self.progress_data.get("total_steps", 1), 1)) * 100),
+            "elapsed_time": elapsed_time,
+            "estimated_remaining": estimated_remaining,
+            "completed_steps": len(self.progress_data["completed_steps"])
+        }
+```
+
+### **LobeChat Theme Configuration**
+
+#### **FormChat Theme System**
+```yaml
+# config/lobechat/theme_config.yaml
+themes:
+  formchat_default:
+    name: "FormChat Default"
+    description: "Thème par défaut pour FormChat"
+    colors:
+      primary: "#2563eb"
+      secondary: "#64748b"
+      success: "#059669"
+      warning: "#d97706"
+      error: "#dc2626"
+      background: "#f8fafc"
+      surface: "#ffffff"
+      text: "#1e293b"
+    typography:
+      font_family: "Inter, system-ui, sans-serif"
+      heading_size: "1.5rem"
+      body_size: "1rem"
+      caption_size: "0.875rem"
+    spacing:
+      small: "0.5rem"
+      medium: "1rem"
+      large: "1.5rem"
+      xlarge: "2rem"
+    components:
+      chat_bubble:
+        user:
+          background: "#2563eb"
+          text_color: "#ffffff"
+          border_radius: "1rem 1rem 0.25rem 1rem"
+        assistant:
+          background: "#f1f5f9"
+          text_color: "#1e293b"
+          border_radius: "1rem 1rem 1rem 0.25rem"
+      progress_bar:
+        background: "#e2e8f0"
+        fill: "#2563eb"
+        height: "0.5rem"
+        border_radius: "0.25rem"
+      form_field:
+        border: "1px solid #d1d5db"
+        border_focus: "2px solid #2563eb"
+        border_error: "2px solid #dc2626"
+        border_radius: "0.5rem"
+        padding: "0.75rem"
+
+  formchat_professional:
+    name: "FormChat Professional"
+    description: "Thème professionnel pour formulaires d'entreprise"
+    colors:
+      primary: "#1e40af"
+      secondary: "#374151"
+      success: "#047857"
+      warning: "#b45309"
+      error: "#b91c1c"
+      background: "#f9fafb"
+      surface: "#ffffff"
+      text: "#111827"
+    # ... autres configurations
+```
+
+#### **Persona Configuration System**
+```yaml
+# config/lobechat/persona_configs.yaml
+personas:
+  marie_assistant:
+    name: "Marie"
+    title: "Assistante Administrative"
+    description: "Assistante professionnelle et bienveillante pour vos démarches"
+    avatar: "professional_woman"
+    tone: "friendly_professional"
+    language: "fr"
+    personality_traits:
+      - "empathique"
+      - "méthodique"
+      - "patiente"
+    greeting_message: "Bonjour ! Je suis Marie, votre assistante administrative. Je vais vous accompagner dans le remplissage de ce formulaire étape par étape."
+    responses:
+      success: "Parfait ! Cette information a été enregistrée. Passons à la suite."
+      error: "Il semble y avoir une petite erreur. Pouvez-vous vérifier cette information ?"
+      help: "Je suis là pour vous aider. N'hésitez pas à me poser des questions."
+    
+  john_survey:
+    name: "John"
+    title: "Animateur de Sondage"
+    description: "Animateur dynamique pour vos enquêtes et sondages"
+    avatar: "survey_conductor"
+    tone: "enthusiastic_engaging"
+    language: "en"
+    personality_traits:
+      - "enthousiaste"
+      - "engageant"
+      - "curieux"
+    greeting_message: "Hi there! I'm John, your survey conductor. Let's make this survey fun and engaging!"
+    responses:
+      success: "Awesome! That's exactly what I was looking for. Next question!"
+      error: "Hmm, that doesn't look quite right. Let's try that again."
+      help: "No worries! I'm here to guide you through every step."
+```
+
+### **WebSocket Integration avec LangGraph**
+
+#### **LobeChat WebSocket Client**
+```python
+import asyncio
+import websockets
+import json
+from typing import Dict, Any, AsyncGenerator
+
+class LobeChatWebSocketClient:
+    """Client WebSocket pour communication avec LangGraph"""
+    
+    def __init__(self, websocket_url: str, lobechat_session_id: str):
+        self.websocket_url = websocket_url
+        self.session_id = lobechat_session_id
+        self.websocket = None
+        self.message_handlers = {}
+    
+    async def connect(self):
+        """Connexion WebSocket"""
+        try:
+            self.websocket = await websockets.connect(
+                f"{self.websocket_url}?session_id={self.session_id}"
+            )
+            logger.info(f"WebSocket connected for session: {self.session_id}")
+            
+            # Démarrage de l'écoute des messages
+            asyncio.create_task(self._listen_for_messages())
+            
+        except Exception as e:
+            logger.error(f"WebSocket connection failed: {e}")
+            raise LobeChatError(f"Connection failed: {e}")
+    
+    async def send_message(self, message: Dict[str, Any]):
+        """Envoi de message vers LangGraph"""
+        if not self.websocket:
+            await self.connect()
+        
+        message_data = {
+            **message,
+            "session_id": self.session_id,
+            "timestamp": datetime.utcnow().isoformat(),
+            "source": "lobechat"
+        }
+        
+        await self.websocket.send(json.dumps(message_data))
+        logger.debug(f"Message sent to LangGraph: {message.get('type', 'unknown')}")
+    
+    async def _listen_for_messages(self):
+        """Écoute des messages depuis LangGraph"""
+        try:
+            async for message in self.websocket:
+                try:
+                    data = json.loads(message)
+                    await self._handle_incoming_message(data)
+                except json.JSONDecodeError:
+                    logger.error("Invalid JSON received from LangGraph")
+                    
+        except websockets.exceptions.ConnectionClosed:
+            logger.warning("WebSocket connection closed")
+        except Exception as e:
+            logger.error(f"Error in message listener: {e}")
+    
+    async def _handle_incoming_message(self, data: Dict[str, Any]):
+        """Gestion des messages entrants"""
+        message_type = data.get('type')
+        
+        if message_type in self.message_handlers:
+            handler = self.message_handlers[message_type]
+            await handler(data)
+        else:
+            logger.warning(f"No handler for message type: {message_type}")
+    
+    def register_message_handler(self, message_type: str, handler):
+        """Enregistrement d'un gestionnaire de message"""
+        self.message_handlers[message_type] = handler
+    
+    async def disconnect(self):
+        """Déconnexion WebSocket"""
+        if self.websocket:
+            await self.websocket.close()
+            logger.info("WebSocket disconnected")
+```
+
+Ces composants LobeChat avec plugins personnalisés fournissent une interface utilisateur moderne et modulaire pour le système FormChat, avec communication temps réel via WebSocket et intégration complète avec LangGraph.

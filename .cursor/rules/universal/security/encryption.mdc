@@ -1,0 +1,657 @@
+---
+title: "Security Patterns"
+description: "Security patterns for encryption, authentication and secure validation"
+priority: 1
+category: "core"
+tags: ["patterns", "security", "encryption", "authentication", "validation", "rgpd"]
+globs: ["**/*.py", "**/*.md"]
+dependencies: ["universal/development/error-handling.mdc"]
+referenced_by: ["project/api/authentication.mdc", "universal/security/compliance.mdc", "project/data/database.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# Security Patterns
+
+## Overview
+This file contains essential security patterns for encryption, authentication, secure validation and RGPD compliance. These patterns build upon the base patterns.
+
+## Imports and References
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+- REFERENCE: universal/development/error-handling.mdc#LoggingPattern
+- REFERENCE: universal/development/error-handling.mdc#ValidationPattern
+
+## Security Patterns
+
+### Encryption Pattern
+```python
+# Pattern for encrypting sensitive data
+# Referenced by: universal/security/compliance.mdc, project/data/database.mdc
+
+import base64
+import hashlib
+import secrets
+from typing import Union, Optional
+from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+from universal.development.error_handling import BaseError, logger
+
+class EncryptionError(BaseError):
+    """Erreur de chiffrement"""
+    pass
+
+class DataEncryption:
+    """Gestionnaire de chiffrement des données"""
+    
+    def __init__(self, key: Optional[str] = None):
+        if key:
+            self.key = key.encode() if isinstance(key, str) else key
+        else:
+            # Generate a key from environment variable or create a new one
+            env_key = os.getenv('ENCRYPTION_KEY')
+            if env_key:
+                self.key = self._derive_key_from_password(env_key)
+            else:
+                logger.warning("No encryption key provided, generating new key")
+                self.key = Fernet.generate_key()
+        
+        self.cipher = Fernet(self.key)
+    
+    def _derive_key_from_password(self, password: str, salt: Optional[bytes] = None) -> bytes:
+        """Dérivation de clé depuis un mot de passe"""
+        if salt is None:
+            salt = os.urandom(16)
+        
+        kdf = PBKDF2HMAC(
+            algorithm=hashes.SHA256(),
+            length=32,
+            salt=salt,
+            iterations=100000,
+        )
+        key = base64.urlsafe_b64encode(kdf.derive(password.encode()))
+        return key
+    
+    def encrypt_sensitive_data(self, data: str) -> str:
+        """Chiffrement de données sensibles"""
+        try:
+            if not data:
+                return ""
+            
+            logger.debug("Encrypting sensitive data")
+            encrypted = self.cipher.encrypt(data.encode('utf-8'))
+            return base64.b64encode(encrypted).decode('utf-8')
+            
+        except Exception as e:
+            logger.error(f"Encryption failed: {e}")
+            raise EncryptionError(f"Data encryption failed: {str(e)}")
+    
+    def decrypt_sensitive_data(self, encrypted_data: str) -> str:
+        """Déchiffrement de données sensibles"""
+        try:
+            if not encrypted_data:
+                return ""
+            
+            logger.debug("Decrypting sensitive data")
+            decoded = base64.b64decode(encrypted_data.encode('utf-8'))
+            decrypted = self.cipher.decrypt(decoded)
+            return decrypted.decode('utf-8')
+            
+        except Exception as e:
+            logger.error(f"Decryption failed: {e}")
+            raise EncryptionError(f"Data decryption failed: {str(e)}")
+    
+    def encrypt_field(self, field_name: str, value: str) -> str:
+        """Chiffrement d'un champ spécifique"""
+        if not value:
+            return value
+        
+        encrypted_value = self.encrypt_sensitive_data(value)
+        logger.debug(f"Field {field_name} encrypted")
+        return encrypted_value
+    
+    def decrypt_field(self, field_name: str, encrypted_value: str) -> str:
+        """Déchiffrement d'un champ spécifique"""
+        if not encrypted_value:
+            return encrypted_value
+        
+        decrypted_value = self.decrypt_sensitive_data(encrypted_value)
+        logger.debug(f"Field {field_name} decrypted")
+        return decrypted_value
+    
+    def hash_password(self, password: str, salt: Optional[str] = None) -> tuple:
+        """Hachage sécurisé d'un mot de passe"""
+        if salt is None:
+            salt = secrets.token_hex(32)
+        
+        # Utilisation de PBKDF2 pour le hachage
+        kdf = PBKDF2HMAC(
+            algorithm=hashes.SHA256(),
+            length=32,
+            salt=salt.encode(),
+            iterations=100000,
+        )
+        hashed = base64.b64encode(kdf.derive(password.encode()))
+        return hashed.decode(), salt
+    
+    def verify_password(self, password: str, hashed_password: str, salt: str) -> bool:
+        """Vérification d'un mot de passe"""
+        try:
+            kdf = PBKDF2HMAC(
+                algorithm=hashes.SHA256(),
+                length=32,
+                salt=salt.encode(),
+                iterations=100000,
+            )
+            computed_hash = base64.b64encode(kdf.derive(password.encode()))
+            return computed_hash.decode() == hashed_password
+            
+        except Exception as e:
+            logger.error(f"Password verification failed: {e}")
+            return False
+    
+    def generate_secure_token(self, length: int = 32) -> str:
+        """Génération d'un token sécurisé"""
+        return secrets.token_urlsafe(length)
+    
+    def generate_api_key(self) -> str:
+        """Génération d'une clé API sécurisée"""
+        return f"sk_{secrets.token_urlsafe(32)}"
+
+class EncryptedField:
+    """Champ chiffré pour les modèles de données"""
+    
+    def __init__(self, encryption_manager: DataEncryption):
+        self.encryption = encryption_manager
+    
+    def __get__(self, instance, owner):
+        if instance is None:
+            return self
+        
+        encrypted_value = getattr(instance, f"_{self.field_name}_encrypted", None)
+        if encrypted_value:
+            return self.encryption.decrypt_sensitive_data(encrypted_value)
+        return None
+    
+    def __set__(self, instance, value):
+        if value:
+            encrypted_value = self.encryption.encrypt_sensitive_data(str(value))
+            setattr(instance, f"_{self.field_name}_encrypted", encrypted_value)
+        else:
+            setattr(instance, f"_{self.field_name}_encrypted", None)
+    
+    def __set_name__(self, owner, name):
+        self.field_name = name
+
+# Instance globale
+data_encryption = DataEncryption()
+```
+
+### Secure Validation Pattern
+```python
+# Pattern for secure input validation
+# Referenced by: project/api/authentication.mdc, universal/security/compliance.mdc
+
+import re
+import html
+from typing import Any, List, Dict, Optional
+from urllib.parse import urlparse
+from universal.development.error_handling import BaseError, ValidationError, ValidationResult, logger
+
+class SecurityValidationError(ValidationError):
+    """Erreur de validation de sécurité"""
+    pass
+
+class SecureValidator:
+    """Validateur sécurisé pour les entrées utilisateur"""
+    
+    def __init__(self):
+        self.suspicious_patterns = [
+            r'<script[^>]*>.*?</script>',  # Scripts
+            r'javascript:',  # JavaScript
+            r'on\w+\s*=',  # Event handlers
+            r'<iframe[^>]*>',  # Iframes
+            r'<object[^>]*>',  # Objects
+            r'<embed[^>]*>',  # Embeds
+            r'expression\s*\(',  # CSS expressions
+            r'url\s*\(',  # CSS URLs
+            r'import\s+',  # Python imports
+            r'exec\s*\(',  # Python exec
+            r'eval\s*\(',  # Python eval
+        ]
+        
+        self.sql_patterns = [
+            r'union\s+select',
+            r'drop\s+table',
+            r'delete\s+from',
+            r'insert\s+into',
+            r'update\s+set',
+            r'alter\s+table',
+            r'create\s+table',
+            r'--',  # SQL comments
+            r'/\*.*?\*/',  # SQL block comments
+        ]
+    
+    def validate_input_security(self, input_data: Any, field_name: str = None) -> ValidationResult:
+        """Validation de sécurité d'une entrée"""
+        result = ValidationResult(is_valid=True, value=input_data)
+        
+        if not input_data:
+            return result
+        
+        input_str = str(input_data)
+        
+        # Validation XSS
+        xss_result = self._validate_xss(input_str, field_name)
+        if not xss_result.is_valid:
+            result.add_issue(xss_result.issues[0])
+        
+        # Validation SQL Injection
+        sql_result = self._validate_sql_injection(input_str, field_name)
+        if not sql_result.is_valid:
+            result.add_issue(sql_result.issues[0])
+        
+        # Validation de longueur
+        if len(input_str) > 10000:  # Limite raisonnable
+            result.add_error(f"Input too long: {len(input_str)} characters", field_name, "INPUT_TOO_LONG")
+        
+        # Validation of suspicious characters
+        suspicious_chars = self._detect_suspicious_characters(input_str)
+        if suspicious_chars:
+            result.add_warning(f"Suspicious characters detected: {suspicious_chars}", field_name, "SUSPICIOUS_CHARS")
+        
+        return result
+    
+    def _validate_xss(self, input_str: str, field_name: str) -> ValidationResult:
+        """Validation contre XSS"""
+        result = ValidationResult(is_valid=True)
+        
+        for pattern in self.suspicious_patterns:
+            if re.search(pattern, input_str, re.IGNORECASE | re.DOTALL):
+                result.add_error(f"Potential XSS detected: {pattern}", field_name, "XSS_DETECTED")
+                break
+        
+        return result
+    
+    def _validate_sql_injection(self, input_str: str, field_name: str) -> ValidationResult:
+        """Validation contre SQL Injection"""
+        result = ValidationResult(is_valid=True)
+        
+        for pattern in self.sql_patterns:
+            if re.search(pattern, input_str, re.IGNORECASE):
+                result.add_error(f"Potential SQL injection detected: {pattern}", field_name, "SQL_INJECTION_DETECTED")
+                break
+        
+        return result
+    
+    def _detect_suspicious_characters(self, input_str: str) -> List[str]:
+        """Détection de caractères suspects"""
+        suspicious = []
+        
+        # Control characters
+        if any(ord(c) < 32 and c not in '\t\n\r' for c in input_str):
+            suspicious.append("control_characters")
+        
+        # Suspicious Unicode characters
+        if any(ord(c) > 65535 for c in input_str):
+            suspicious.append("high_unicode")
+        
+        # Special characters in large quantities
+        special_count = sum(1 for c in input_str if not c.isalnum() and not c.isspace())
+        if special_count > len(input_str) * 0.3:
+            suspicious.append("excessive_special_chars")
+        
+        return suspicious
+    
+    def sanitize_input(self, input_data: str) -> str:
+        """Sanitisation d'une entrée"""
+        if not input_data:
+            return input_data
+        
+        # HTML escaping
+        sanitized = html.escape(input_data)
+        
+        # Remove control characters
+        sanitized = ''.join(char for char in sanitized if ord(char) >= 32 or char in '\t\n\r')
+        
+        # Limitation de longueur
+        if len(sanitized) > 10000:
+            sanitized = sanitized[:10000]
+        
+        return sanitized
+    
+    def validate_email(self, email: str) -> ValidationResult:
+        """Validation sécurisée d'email"""
+        result = ValidationResult(is_valid=True, value=email)
+        
+        if not email:
+            result.add_error("Email is required", "email", "REQUIRED")
+            return result
+        
+        # Validation de base
+        email_pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+        if not re.match(email_pattern, email):
+            result.add_error("Invalid email format", "email", "INVALID_FORMAT")
+            return result
+        
+        # Security validation
+        security_result = self.validate_input_security(email, "email")
+        if not security_result.is_valid:
+            for issue in security_result.issues:
+                result.add_issue(issue)
+        
+        return result
+    
+    def validate_url(self, url: str) -> ValidationResult:
+        """Validation sécurisée d'URL"""
+        result = ValidationResult(is_valid=True, value=url)
+        
+        if not url:
+            result.add_error("URL is required", "url", "REQUIRED")
+            return result
+        
+        try:
+            parsed = urlparse(url)
+            
+            # Validation du schéma
+            if parsed.scheme not in ['http', 'https']:
+                result.add_error("URL must use http or https", "url", "INVALID_SCHEME")
+            
+            # Validation de l'host
+            if not parsed.netloc:
+                result.add_error("Invalid URL format", "url", "INVALID_FORMAT")
+            
+            # Security validation
+            security_result = self.validate_input_security(url, "url")
+            if not security_result.is_valid:
+                for issue in security_result.issues:
+                    result.add_issue(issue)
+            
+        except Exception as e:
+            result.add_error(f"URL parsing failed: {e}", "url", "PARSE_ERROR")
+        
+        return result
+    
+    def validate_password_strength(self, password: str) -> ValidationResult:
+        """Validation de la force du mot de passe"""
+        result = ValidationResult(is_valid=True)
+        
+        if not password:
+            result.add_error("Password is required", "password", "REQUIRED")
+            return result
+        
+        if len(password) < 8:
+            result.add_error("Password must be at least 8 characters long", "password", "TOO_SHORT")
+        
+        if len(password) > 128:
+            result.add_error("Password is too long (max 128 characters)", "password", "TOO_LONG")
+        
+        if not re.search(r'[A-Z]', password):
+            result.add_error("Password must contain at least one uppercase letter", "password", "NO_UPPERCASE")
+        
+        if not re.search(r'[a-z]', password):
+            result.add_error("Password must contain at least one lowercase letter", "password", "NO_LOWERCASE")
+        
+        if not re.search(r'\d', password):
+            result.add_error("Password must contain at least one digit", "password", "NO_DIGIT")
+        
+        if not re.search(r'[!@#$%^&*(),.?":{}|<>]', password):
+            result.add_error("Password must contain at least one special character", "password", "NO_SPECIAL")
+        
+        # Check for common passwords
+        common_passwords = ['password', '123456', 'qwerty', 'admin', 'letmein']
+        if password.lower() in common_passwords:
+            result.add_error("Password is too common", "password", "COMMON_PASSWORD")
+        
+        return result
+
+# Instance globale
+secure_validator = SecureValidator()
+```
+
+### RGPD Compliance Pattern
+```python
+# Pattern for RGPD compliance
+# Referenced by: universal/security/compliance.mdc, project/data/database.mdc
+
+from typing import Dict, Any, List, Optional
+from datetime import datetime, timedelta
+from enum import Enum
+from universal.development.error_handling import BaseError, logger
+
+class RGPDError(BaseError):
+    """Erreur RGPD"""
+    pass
+
+class DataCategory(Enum):
+    """Catégories de données RGPD"""
+    PERSONAL = "personal"  # Personal data
+    SENSITIVE = "sensitive"  # Sensitive data
+    IDENTIFYING = "identifying"  # Identifying data
+    BEHAVIORAL = "behavioral"  # Behavioral data
+    TECHNICAL = "technical"  # Technical data
+
+class ProcessingPurpose(Enum):
+    """Finalités de traitement RGPD"""
+    CONSENT = "consent"  # Consent
+    CONTRACT = "contract"  # Contract execution
+    LEGAL_OBLIGATION = "legal_obligation"  # Legal obligation
+    VITAL_INTERESTS = "vital_interests"  # Vital interests
+    PUBLIC_TASK = "public_task"  # Public interest task
+    LEGITIMATE_INTERESTS = "legitimate_interests"  # Legitimate interests
+
+class ConsentStatus(Enum):
+    """Statut de consentement"""
+    GIVEN = "given"
+    WITHDRAWN = "withdrawn"
+    NOT_GIVEN = "not_given"
+    EXPIRED = "expired"
+
+class DataSubject:
+    """Représentation d'une personne concernée"""
+    
+    def __init__(self, identifier: str, email: str = None, phone: str = None):
+        self.identifier = identifier
+        self.email = email
+        self.phone = phone
+        self.consents: Dict[str, ConsentStatus] = {}
+        self.data_categories: List[DataCategory] = []
+        self.created_at = datetime.utcnow()
+        self.updated_at = datetime.utcnow()
+    
+    def give_consent(self, purpose: str, expires_at: datetime = None):
+        """Don de consentement"""
+        self.consents[purpose] = ConsentStatus.GIVEN
+        self.updated_at = datetime.utcnow()
+        logger.info(f"Consent given for {purpose} by {self.identifier}")
+    
+    def withdraw_consent(self, purpose: str):
+        """Retrait de consentement"""
+        self.consents[purpose] = ConsentStatus.WITHDRAWN
+        self.updated_at = datetime.utcnow()
+        logger.info(f"Consent withdrawn for {purpose} by {self.identifier}")
+    
+    def has_consent(self, purpose: str) -> bool:
+        """Vérification de consentement"""
+        return self.consents.get(purpose) == ConsentStatus.GIVEN
+    
+    def get_data_categories(self) -> List[DataCategory]:
+        """Récupération des catégories de données"""
+        return self.data_categories.copy()
+
+class RGPDCompliance:
+    """Gestionnaire de conformité RGPD"""
+    
+    def __init__(self):
+        self.data_subjects: Dict[str, DataSubject] = {}
+        self.data_retention_periods: Dict[str, int] = {
+            "personal": 365,  # 1 an
+            "sensitive": 90,  # 3 mois
+            "behavioral": 180,  # 6 mois
+            "technical": 30,  # 1 mois
+        }
+        self.audit_log: List[Dict[str, Any]] = []
+    
+    def register_data_subject(self, identifier: str, email: str = None, phone: str = None) -> DataSubject:
+        """Enregistrement d'une personne concernée"""
+        subject = DataSubject(identifier, email, phone)
+        self.data_subjects[identifier] = subject
+        
+        self._log_audit("data_subject_registered", {
+            "identifier": identifier,
+            "email": email,
+            "timestamp": datetime.utcnow().isoformat()
+        })
+        
+        return subject
+    
+    def process_consent(self, identifier: str, purpose: str, consent_given: bool, 
+                       expires_at: datetime = None) -> bool:
+        """Traitement d'un consentement"""
+        if identifier not in self.data_subjects:
+            raise RGPDError(f"Data subject not found: {identifier}")
+        
+        subject = self.data_subjects[identifier]
+        
+        if consent_given:
+            subject.give_consent(purpose, expires_at)
+        else:
+            subject.withdraw_consent(purpose)
+        
+        self._log_audit("consent_processed", {
+            "identifier": identifier,
+            "purpose": purpose,
+            "consent_given": consent_given,
+            "expires_at": expires_at.isoformat() if expires_at else None,
+            "timestamp": datetime.utcnow().isoformat()
+        })
+        
+        return True
+    
+    def can_process_data(self, identifier: str, purpose: str, 
+                        data_categories: List[DataCategory]) -> bool:
+        """Vérification si on peut traiter des données"""
+        if identifier not in self.data_subjects:
+            return False
+        
+        subject = self.data_subjects[identifier]
+        
+        # Consent verification
+        if not subject.has_consent(purpose):
+            logger.warning(f"No consent for purpose {purpose} from {identifier}")
+            return False
+        
+        # Data expiration verification
+        for category in data_categories:
+            retention_days = self.data_retention_periods.get(category.value, 365)
+            if subject.created_at + timedelta(days=retention_days) < datetime.utcnow():
+                logger.warning(f"Data retention period expired for {category.value} from {identifier}")
+                return False
+        
+        return True
+    
+    def request_data_export(self, identifier: str) -> Dict[str, Any]:
+        """Demande d'export de données (droit à la portabilité)"""
+        if identifier not in self.data_subjects:
+            raise RGPDError(f"Data subject not found: {identifier}")
+        
+        subject = self.data_subjects[identifier]
+        
+        export_data = {
+            "identifier": subject.identifier,
+            "email": subject.email,
+            "phone": subject.phone,
+            "consents": {k: v.value for k, v in subject.consents.items()},
+            "data_categories": [cat.value for cat in subject.data_categories],
+            "created_at": subject.created_at.isoformat(),
+            "updated_at": subject.updated_at.isoformat(),
+            "export_timestamp": datetime.utcnow().isoformat()
+        }
+        
+        self._log_audit("data_export_requested", {
+            "identifier": identifier,
+            "timestamp": datetime.utcnow().isoformat()
+        })
+        
+        return export_data
+    
+    def request_data_deletion(self, identifier: str) -> bool:
+        """Demande de suppression de données (droit à l'effacement)"""
+        if identifier not in self.data_subjects:
+            return False
+        
+        # Personal data deletion
+        del self.data_subjects[identifier]
+        
+        self._log_audit("data_deletion_requested", {
+            "identifier": identifier,
+            "timestamp": datetime.utcnow().isoformat()
+        })
+        
+        logger.info(f"Data deleted for subject: {identifier}")
+        return True
+    
+    def get_consent_status(self, identifier: str, purpose: str) -> Optional[ConsentStatus]:
+        """Récupération du statut de consentement"""
+        if identifier not in self.data_subjects:
+            return None
+        
+        return self.data_subjects[identifier].consents.get(purpose)
+    
+    def cleanup_expired_data(self):
+        """Nettoyage des données expirées"""
+        now = datetime.utcnow()
+        expired_subjects = []
+        
+        for identifier, subject in self.data_subjects.items():
+            # Expiration check for each category
+            for category in subject.data_categories:
+                retention_days = self.data_retention_periods.get(category.value, 365)
+                if subject.created_at + timedelta(days=retention_days) < now:
+                    expired_subjects.append(identifier)
+                    break
+        
+        for identifier in expired_subjects:
+            self.request_data_deletion(identifier)
+        
+        logger.info(f"Cleaned up {len(expired_subjects)} expired data subjects")
+    
+    def _log_audit(self, action: str, details: Dict[str, Any]):
+        """Enregistrement d'audit"""
+        audit_entry = {
+            "action": action,
+            "details": details,
+            "timestamp": datetime.utcnow().isoformat()
+        }
+        self.audit_log.append(audit_entry)
+        
+        # Limitation de la taille du log
+        if len(self.audit_log) > 10000:
+            self.audit_log = self.audit_log[-5000:]
+    
+    def get_audit_log(self, identifier: str = None) -> List[Dict[str, Any]]:
+        """Récupération du log d'audit"""
+        if identifier:
+            return [
+                entry for entry in self.audit_log
+                if entry.get("details", {}).get("identifier") == identifier
+            ]
+        return self.audit_log.copy()
+
+# Instance globale
+rgpd_compliance = RGPDCompliance()
+```
+
+## Utilisation dans les Autres Patterns
+
+### Reference Template
+```markdown
+# In other rule files, use:
+
+## Imports and References
+- REFERENCE: universal/security/encryption.mdc#EncryptionPattern
+- REFERENCE: universal/security/encryption.mdc#SecureValidationPattern
+- REFERENCE: universal/security/compliance.mdc#RGPDCompliancePattern
+```
+
+These security patterns provide a solid foundation for data protection, secure validation and RGPD compliance throughout the system.

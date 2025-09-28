@@ -1,0 +1,423 @@
+---
+title: "Cursor Agent Temporary Files Rules"
+description: "Rules for managing temporary files and scripts for the Cursor agent"
+priority: 1
+category: "tools"
+tags: ["cursor", "agent", "temporary", "files", "scripts"]
+globs: ["_excluded/**/*", "temp/**/*", "tmp/**/*"]
+dependencies: ["universal/tools/terminal.mdc"]
+referenced_by: ["project/tools/agents/tools.agent.quality.mdc", "project/tools/agents/tools.agent.security.mdc", "project/tools/agents/tools.agent.impact.mdc"]
+version: "1.0.0"
+last_updated: "2024-09-28"
+---
+
+# Cursor Agent Temporary Files Rules
+
+## Vue d'ensemble
+Règles pour la gestion des fichiers temporaires, scripts et artefacts générés par l'agent Cursor. Tous les fichiers temporaires doivent être créés dans le dossier `_excluded/` pour éviter la pollution du dépôt principal.
+
+## Structure des dossiers temporaires
+
+### **Dossier principal : `_excluded/`**
+```
+_excluded/
+├── temp/                    # Fichiers temporaires
+│   ├── analysis/           # Analyses temporaires
+│   ├── reports/            # Rapports temporaires
+│   ├── logs/               # Logs temporaires
+│   └── cache/              # Cache temporaire
+├── scripts/                # Scripts d'exécution
+│   ├── quality/            # Scripts de qualité
+│   ├── security/           # Scripts de sécurité
+│   ├── impact/             # Scripts d'impact
+│   └── migration/          # Scripts de migration
+├── artifacts/              # Artefacts générés
+│   ├── generated/          # Code généré
+│   ├── compiled/           # Fichiers compilés
+│   └── exported/           # Exports temporaires
+└── prompts/                # Prompts temporaires
+    ├── templates/          # Modèles de prompts
+    └── generated/          # Prompts générés
+```
+
+## Règles de création de fichiers temporaires
+
+### **1. Fichiers d'analyse**
+```python
+# ✅ Correct
+temp_file = "_excluded/temp/analysis/code_quality_report.json"
+impact_file = "_excluded/temp/analysis/dependency_graph.json"
+security_file = "_excluded/temp/analysis/vulnerability_scan.json"
+
+# ❌ Incorrect
+temp_file = "temp_analysis.json"
+impact_file = "dependency_analysis.json"
+security_file = "security_report.json"
+```
+
+### **2. Scripts d'exécution**
+```python
+# ✅ Correct
+script_path = "_excluded/scripts/quality/ruff_check.py"
+migration_script = "_excluded/scripts/migration/backup_files.py"
+security_script = "_excluded/scripts/security/audit_code.py"
+
+# ❌ Incorrect
+script_path = "scripts/quality_check.py"
+migration_script = "backup_script.py"
+security_script = "security_audit.py"
+```
+
+### **3. Rapports et logs**
+```python
+# ✅ Correct
+report_path = "_excluded/temp/reports/quality_report.md"
+log_file = "_excluded/temp/logs/agent_execution.log"
+cache_file = "_excluded/temp/cache/analysis_cache.json"
+
+# ❌ Incorrect
+report_path = "reports/quality.md"
+log_file = "logs/execution.log"
+cache_file = "cache/analysis.json"
+```
+
+### **4. Artefacts générés**
+```python
+# ✅ Correct
+generated_code = "_excluded/artifacts/generated/user_model.py"
+compiled_file = "_excluded/artifacts/compiled/schema.json"
+exported_data = "_excluded/artifacts/exported/form_data.csv"
+
+# ❌ Incorrect
+generated_code = "generated/user_model.py"
+compiled_file = "compiled/schema.json"
+exported_data = "exported/form_data.csv"
+```
+
+## Patterns de nommage
+
+### **Fichiers temporaires**
+```python
+# Format: _excluded/temp/{category}/{purpose}_{timestamp}.{ext}
+temp_patterns = {
+    'analysis': '_excluded/temp/analysis/{purpose}_{timestamp}.json',
+    'reports': '_excluded/temp/reports/{purpose}_report_{timestamp}.md',
+    'logs': '_excluded/temp/logs/{agent}_{timestamp}.log',
+    'cache': '_excluded/temp/cache/{purpose}_{timestamp}.cache'
+}
+```
+
+### **Scripts d'exécution**
+```python
+# Format: _excluded/scripts/{category}/{purpose}.py
+script_patterns = {
+    'quality': '_excluded/scripts/quality/{purpose}.py',
+    'security': '_excluded/scripts/security/{purpose}.py',
+    'impact': '_excluded/scripts/impact/{purpose}.py',
+    'migration': '_excluded/scripts/migration/{purpose}.py'
+}
+```
+
+### **Artefacts générés**
+```python
+# Format: _excluded/artifacts/{type}/{name}_{timestamp}.{ext}
+artifact_patterns = {
+    'generated': '_excluded/artifacts/generated/{name}_{timestamp}.py',
+    'compiled': '_excluded/artifacts/compiled/{name}_{timestamp}.json',
+    'exported': '_excluded/artifacts/exported/{name}_{timestamp}.csv'
+}
+```
+
+## Gestion automatique des fichiers temporaires
+
+### **Création automatique des dossiers**
+```python
+import os
+from pathlib import Path
+from datetime import datetime
+
+def ensure_temp_directories():
+    """Crée automatiquement les dossiers temporaires nécessaires"""
+    temp_dirs = [
+        '_excluded/temp/analysis',
+        '_excluded/temp/reports',
+        '_excluded/temp/logs',
+        '_excluded/temp/cache',
+        '_excluded/scripts/quality',
+        '_excluded/scripts/security',
+        '_excluded/scripts/impact',
+        '_excluded/scripts/migration',
+        '_excluded/artifacts/generated',
+        '_excluded/artifacts/compiled',
+        '_excluded/artifacts/exported',
+        '_excluded/prompts/templates',
+        '_excluded/prompts/generated'
+    ]
+    
+    for dir_path in temp_dirs:
+        Path(dir_path).mkdir(parents=True, exist_ok=True)
+    
+    print("✅ Dossiers temporaires créés")
+```
+
+### **Nettoyage automatique**
+```python
+def cleanup_temp_files(max_age_hours=24):
+    """Nettoie les fichiers temporaires plus anciens que max_age_hours"""
+    import time
+    from pathlib import Path
+    
+    temp_root = Path('_excluded/temp')
+    current_time = time.time()
+    max_age_seconds = max_age_hours * 3600
+    
+    cleaned_files = 0
+    for file_path in temp_root.rglob('*'):
+        if file_path.is_file():
+            file_age = current_time - file_path.stat().st_mtime
+            if file_age > max_age_seconds:
+                file_path.unlink()
+                cleaned_files += 1
+    
+    print(f"🧹 {cleaned_files} fichiers temporaires nettoyés")
+```
+
+## Intégration avec les agents
+
+### **Agent de qualité**
+```python
+# tools.agent.quality.mdc
+def run_quality_check():
+    # Créer le rapport dans _excluded
+    report_path = "_excluded/temp/reports/quality_report.md"
+    log_path = "_excluded/temp/logs/quality_check.log"
+    
+    # Exécuter l'analyse
+    with open(log_path, 'w') as log_file:
+        # ... analyse de qualité ...
+        pass
+    
+    return report_path
+```
+
+### **Agent de sécurité**
+```python
+# tools.agent.security.mdc
+def run_security_audit():
+    # Créer le rapport dans _excluded
+    audit_path = "_excluded/temp/analysis/security_audit.json"
+    report_path = "_excluded/temp/reports/security_report.md"
+    
+    # Exécuter l'audit
+    # ... audit de sécurité ...
+    
+    return audit_path, report_path
+```
+
+### **Agent d'impact**
+```python
+# tools.agent.impact.mdc
+def analyze_impact():
+    # Créer l'analyse dans _excluded
+    impact_path = "_excluded/temp/analysis/impact_analysis.json"
+    graph_path = "_excluded/temp/analysis/dependency_graph.json"
+    
+    # Exécuter l'analyse
+    # ... analyse d'impact ...
+    
+    return impact_path, graph_path
+```
+
+## Configuration
+
+### **Paramètres de l'agent**
+```yaml
+temp_files:
+  base_directory: "_excluded"
+  cleanup_interval: "24h"
+  max_file_age: "7d"
+  compression: true
+  backup_before_cleanup: true
+  
+  directories:
+    temp: "_excluded/temp"
+    scripts: "_excluded/scripts"
+    artifacts: "_excluded/artifacts"
+    prompts: "_excluded/prompts"
+  
+  file_patterns:
+    analysis: "analysis/{purpose}_{timestamp}.json"
+    reports: "reports/{purpose}_report_{timestamp}.md"
+    logs: "logs/{agent}_{timestamp}.log"
+    cache: "cache/{purpose}_{timestamp}.cache"
+```
+
+### **Fichier de configuration**
+```ini
+# _excluded/.temp-config.ini
+[directories]
+temp = _excluded/temp
+scripts = _excluded/scripts
+artifacts = _excluded/artifacts
+prompts = _excluded/prompts
+
+[cleanup]
+interval_hours = 24
+max_age_hours = 168
+backup_before_cleanup = true
+compression = true
+
+[patterns]
+analysis = analysis/{purpose}_{timestamp}.json
+reports = reports/{purpose}_report_{timestamp}.md
+logs = logs/{agent}_{timestamp}.log
+cache = cache/{purpose}_{timestamp}.cache
+```
+
+## Utilisation pratique
+
+### **Création de fichiers temporaires**
+```python
+from pathlib import Path
+from datetime import datetime
+
+def create_temp_file(category: str, purpose: str, content: str, extension: str = "txt"):
+    """Crée un fichier temporaire dans le bon dossier"""
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"{purpose}_{timestamp}.{extension}"
+    file_path = Path(f"_excluded/temp/{category}/{filename}")
+    
+    # Créer le dossier si nécessaire
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    # Écrire le contenu
+    file_path.write_text(content)
+    
+    return file_path
+```
+
+### **Création de scripts temporaires**
+```python
+def create_temp_script(category: str, purpose: str, script_content: str):
+    """Crée un script temporaire dans le bon dossier"""
+    script_path = Path(f"_excluded/scripts/{category}/{purpose}.py")
+    
+    # Créer le dossier si nécessaire
+    script_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    # Écrire le script
+    script_path.write_text(script_content)
+    
+    # Rendre exécutable
+    script_path.chmod(0o755)
+    
+    return script_path
+```
+
+### **Création d'artefacts**
+```python
+def create_artifact(artifact_type: str, name: str, content: str, extension: str = "txt"):
+    """Crée un artefact dans le bon dossier"""
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"{name}_{timestamp}.{extension}"
+    file_path = Path(f"_excluded/artifacts/{artifact_type}/{filename}")
+    
+    # Créer le dossier si nécessaire
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    # Écrire le contenu
+    file_path.write_text(content)
+    
+    return file_path
+```
+
+## Intégration avec Git
+
+### **Fichier .gitignore**
+```gitignore
+# Fichiers temporaires de l'agent Cursor
+_excluded/temp/
+_excluded/scripts/
+_excluded/artifacts/
+_excluded/prompts/generated/
+_excluded/.temp-config.ini
+```
+
+### **Fichier .cursorignore**
+```cursorignore
+# Fichiers temporaires de l'agent Cursor
+_excluded/temp/
+_excluded/scripts/
+_excluded/artifacts/
+_excluded/prompts/generated/
+```
+
+## Monitoring et maintenance
+
+### **Script de monitoring**
+```python
+def monitor_temp_files():
+    """Surveille l'utilisation des fichiers temporaires"""
+    temp_root = Path('_excluded/temp')
+    
+    stats = {
+        'total_files': 0,
+        'total_size': 0,
+        'oldest_file': None,
+        'newest_file': None
+    }
+    
+    for file_path in temp_root.rglob('*'):
+        if file_path.is_file():
+            stats['total_files'] += 1
+            stats['total_size'] += file_path.stat().st_size
+            
+            if stats['oldest_file'] is None or file_path.stat().st_mtime < stats['oldest_file']:
+                stats['oldest_file'] = file_path
+                
+            if stats['newest_file'] is None or file_path.stat().st_mtime > stats['newest_file']:
+                stats['newest_file'] = file_path
+    
+    return stats
+```
+
+### **Script de maintenance**
+```python
+def maintain_temp_files():
+    """Maintenance automatique des fichiers temporaires"""
+    # Nettoyer les anciens fichiers
+    cleanup_temp_files(max_age_hours=24)
+    
+    # Compresser les gros fichiers
+    compress_large_files()
+    
+    # Générer un rapport
+    stats = monitor_temp_files()
+    report_path = create_temp_file('reports', 'maintenance', str(stats), 'json')
+    
+    return report_path
+```
+
+## Avantages
+
+### **1. Organisation**
+- Séparation claire entre code source et fichiers temporaires
+- Structure hiérarchique logique
+- Facilité de maintenance
+
+### **2. Performance**
+- Évite la pollution du dépôt principal
+- Réduction de la taille du dépôt
+- Amélioration des performances Git
+
+### **3. Sécurité**
+- Fichiers temporaires exclus du versioning
+- Protection contre l'exposition de données sensibles
+- Contrôle d'accès granulaire
+
+### **4. Maintenance**
+- Nettoyage automatique
+- Monitoring intégré
+- Rapports de maintenance
+
+Cette règle garantit que tous les fichiers temporaires et scripts de l'agent Cursor sont correctement organisés dans `_excluded/` pour maintenir un dépôt propre et performant.

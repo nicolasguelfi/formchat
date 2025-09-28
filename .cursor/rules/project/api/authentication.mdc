@@ -1,0 +1,504 @@
+---
+title: "API Authentication Rules"
+description: "Authentification et autorisation pour les API"
+priority: 1
+category: "security"
+tags: ["authentication", "authorization", "jwt", "oauth", "security"]
+globs: ["backend/auth/**/*.py", "backend/**/auth*.py", "**/*_auth.py"]
+dependencies: ["universal/development/error-handling.mdc", "universal/security/compliance.mdc", "project/data/database.mdc"]
+referenced_by: ["python/frameworks/fastapi.mdc", "project/stack/langgraph.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# API Authentication Rules
+
+## Imports and References
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+- REFERENCE: universal/development/error-handling.mdc#LoggingPattern
+- REFERENCE: universal/security/compliance.mdc#DataEncryption
+- REFERENCE: project/data/database.mdc#UserModel
+
+## Architecture d'authentification
+
+### **Technologies utilisées**
+- **JWT (JSON Web Tokens)** : Authentification stateless
+- **OAuth 2.0** : Intégration avec Google, GitHub
+- **bcrypt** : Hachage des mots de passe
+- **FastAPI Security** : Dépendances d'authentification
+
+### **Patterns d'authentification**
+
+#### **JWT Token Manager**
+```python
+# Utilisation des patterns communs
+from .common_patterns import BaseError, logger, handle_errors
+from .security_rgpd import DataEncryption
+import jwt
+from datetime import datetime, timedelta
+from passlib.context import CryptContext
+
+class AuthenticationError(BaseError):
+    """Erreur d'authentification"""
+    pass
+
+class JWTManager:
+    """Gestionnaire JWT pour l'authentification"""
+    
+    def __init__(self):
+        self.secret_key = os.getenv('JWT_SECRET_KEY')
+        self.algorithm = "HS256"
+        self.access_token_expire_minutes = 30
+        self.refresh_token_expire_days = 7
+        self.encryption = DataEncryption()  # REFERENCE: universal/security/compliance.mdc
+    
+    @handle_errors  # REFERENCE: universal/development/error-handling.mdc
+    def create_access_token(self, user_id: int, username: str, permissions: list = None) -> str:
+        """Création d'un token d'accès"""
+        logger.info(f"Creating access token for user: {username}")
+        
+        expire = datetime.utcnow() + timedelta(minutes=self.access_token_expire_minutes)
+        payload = {
+            "sub": str(user_id),
+            "username": username,
+            "exp": expire,
+            "iat": datetime.utcnow(),
+            "type": "access",
+            "permissions": permissions or []
+        }
+        
+        # Chiffrement des données sensibles
+        encrypted_payload = self.encryption.encrypt_sensitive_data(str(payload))
+        
+        token = jwt.encode(payload, self.secret_key, algorithm=self.algorithm)
+        logger.debug(f"Access token created for user: {username}")
+        return token
+    
+    @handle_errors
+    def create_refresh_token(self, user_id: int) -> str:
+        """Création d'un token de rafraîchissement"""
+        expire = datetime.utcnow() + timedelta(days=self.refresh_token_expire_days)
+        payload = {
+            "sub": str(user_id),
+            "exp": expire,
+            "iat": datetime.utcnow(),
+            "type": "refresh"
+        }
+        
+        token = jwt.encode(payload, self.secret_key, algorithm=self.algorithm)
+        logger.info(f"Refresh token created for user: {user_id}")
+        return token
+    
+    @handle_errors
+    def verify_token(self, token: str) -> dict:
+        """Vérification d'un token JWT"""
+        try:
+            payload = jwt.decode(token, self.secret_key, algorithms=[self.algorithm])
+            
+            # Vérification de l'expiration
+            if datetime.utcnow() > datetime.fromtimestamp(payload["exp"]):
+                raise AuthenticationError("Token expired")
+            
+            logger.debug(f"Token verified for user: {payload.get('username', 'unknown')}")
+            return payload
+            
+        except jwt.ExpiredSignatureError:
+            raise AuthenticationError("Token expired")
+        except jwt.InvalidTokenError:
+            raise AuthenticationError("Invalid token")
+```
+
+#### **Password Manager**
+```python
+class PasswordManager:
+    """Gestionnaire de mots de passe"""
+    
+    def __init__(self):
+        self.pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+    
+    def hash_password(self, password: str) -> str:
+        """Hachage d'un mot de passe"""
+        return self.pwd_context.hash(password)
+    
+    def verify_password(self, plain_password: str, hashed_password: str) -> bool:
+        """Vérification d'un mot de passe"""
+        return self.pwd_context.verify(plain_password, hashed_password)
+    
+    def validate_password_strength(self, password: str) -> dict:
+        """Validation de la force du mot de passe"""
+        import re
+        
+        errors = []
+        
+        if len(password) < 8:
+            errors.append("Password must be at least 8 characters long")
+        
+        if not re.search(r"[A-Z]", password):
+            errors.append("Password must contain at least one uppercase letter")
+        
+        if not re.search(r"[a-z]", password):
+            errors.append("Password must contain at least one lowercase letter")
+        
+        if not re.search(r"\d", password):
+            errors.append("Password must contain at least one digit")
+        
+        if not re.search(r"[!@#$%^&*(),.?\":{}|<>]", password):
+            errors.append("Password must contain at least one special character")
+        
+        return {
+            "is_valid": len(errors) == 0,
+            "errors": errors
+        }
+```
+
+### **FastAPI Dependencies**
+
+#### **Authentication Dependencies**
+```python
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy.orm import Session
+
+security = HTTPBearer()
+
+class AuthDependencies:
+    """Dépendances d'authentification pour FastAPI"""
+    
+    def __init__(self, db: Session, jwt_manager: JWTManager):
+        self.db = db
+        self.jwt_manager = jwt_manager
+    
+    async def get_current_user(
+        self, 
+        credentials: HTTPAuthorizationCredentials = Depends(security)
+    ) -> User:
+        """Récupération de l'utilisateur actuel"""
+        token = credentials.credentials
+        
+        try:
+            payload = self.jwt_manager.verify_token(token)
+            user_id = int(payload["sub"])
+            
+            user = self.db.query(User).filter(User.id == user_id).first()
+            if not user:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="User not found"
+                )
+            
+            if not user.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Inactive user"
+                )
+            
+            logger.info(f"User authenticated: {user.username}")
+            return user
+            
+        except AuthenticationError as e:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=str(e)
+            )
+    
+    async def get_current_active_user(
+        self, 
+        current_user: User = Depends(get_current_user)
+    ) -> User:
+        """Utilisateur actif uniquement"""
+        if not current_user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Inactive user"
+            )
+        return current_user
+    
+    async def get_current_verified_user(
+        self,
+        current_user: User = Depends(get_current_active_user)
+    ) -> User:
+        """Utilisateur vérifié uniquement"""
+        if not current_user.is_verified:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Email not verified"
+            )
+        return current_user
+```
+
+#### **Authorization Dependencies**
+```python
+from enum import Enum
+from functools import wraps
+
+class Permission(Enum):
+    """Permissions système"""
+    READ_FORMS = "read:forms"
+    WRITE_FORMS = "write:forms"
+    ADMIN_FORMS = "admin:forms"
+    READ_SUBMISSIONS = "read:submissions"
+    WRITE_SUBMISSIONS = "write:submissions"
+    ADMIN_SUBMISSIONS = "admin:submissions"
+    EXPORT_DATA = "export:data"
+    MANAGE_USERS = "manage:users"
+    SYSTEM_ADMIN = "system:admin"
+
+class AuthorizationDependencies:
+    """Dépendances d'autorisation"""
+    
+    def require_permission(self, permission: Permission):
+        """Décorateur pour vérifier les permissions"""
+        def decorator(func):
+            @wraps(func)
+            async def wrapper(*args, **kwargs):
+                # Récupération du token depuis le contexte
+                token = kwargs.get('token') or self._get_token_from_context()
+                payload = self.jwt_manager.verify_token(token)
+                
+                user_permissions = payload.get("permissions", [])
+                
+                if permission.value not in user_permissions:
+                    logger.warning(f"Permission denied: {permission.value} for user {payload.get('username')}")
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=f"Permission required: {permission.value}"
+                    )
+                
+                return await func(*args, **kwargs)
+            return wrapper
+        return decorator
+    
+    def require_ownership(self, resource_owner_id: int):
+        """Vérification de propriété de ressource"""
+        def decorator(func):
+            @wraps(func)
+            async def wrapper(*args, **kwargs):
+                current_user = kwargs.get('current_user')
+                
+                if current_user.id != resource_owner_id and not self._has_admin_permission(current_user):
+                    logger.warning(f"Ownership denied: resource owner {resource_owner_id}, user {current_user.id}")
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Resource access denied"
+                    )
+                
+                return await func(*args, **kwargs)
+            return wrapper
+        return decorator
+```
+
+### **OAuth 2.0 Integration**
+
+#### **Google OAuth**
+```python
+from google.auth.transport import requests
+from google.oauth2 import id_token
+
+class GoogleOAuth:
+    """Intégration Google OAuth 2.0"""
+    
+    def __init__(self):
+        self.client_id = os.getenv('GOOGLE_CLIENT_ID')
+        self.client_secret = os.getenv('GOOGLE_CLIENT_SECRET')
+    
+    async def verify_google_token(self, token: str) -> dict:
+        """Vérification du token Google"""
+        try:
+            idinfo = id_token.verify_oauth2_token(
+                token, 
+                requests.Request(), 
+                self.client_id
+            )
+            
+            if idinfo['iss'] not in ['accounts.google.com', 'https://accounts.google.com']:
+                raise AuthenticationError("Invalid issuer")
+            
+            logger.info(f"Google token verified for: {idinfo['email']}")
+            return {
+                "email": idinfo['email'],
+                "name": idinfo.get('name'),
+                "picture": idinfo.get('picture'),
+                "google_id": idinfo['sub']
+            }
+            
+        except ValueError as e:
+            raise AuthenticationError(f"Invalid Google token: {str(e)}")
+```
+
+#### **GitHub OAuth**
+```python
+import httpx
+
+class GitHubOAuth:
+    """Intégration GitHub OAuth"""
+    
+    def __init__(self):
+        self.client_id = os.getenv('GITHUB_CLIENT_ID')
+        self.client_secret = os.getenv('GITHUB_CLIENT_SECRET')
+    
+    async def verify_github_token(self, code: str) -> dict:
+        """Vérification du code GitHub"""
+        async with httpx.AsyncClient() as client:
+            # Échange du code contre un token
+            token_response = await client.post(
+                "https://github.com/login/oauth/access_token",
+                data={
+                    "client_id": self.client_id,
+                    "client_secret": self.client_secret,
+                    "code": code
+                },
+                headers={"Accept": "application/json"}
+            )
+            
+            token_data = token_response.json()
+            access_token = token_data.get("access_token")
+            
+            if not access_token:
+                raise AuthenticationError("Failed to get GitHub access token")
+            
+            # Récupération des informations utilisateur
+            user_response = await client.get(
+                "https://api.github.com/user",
+                headers={"Authorization": f"token {access_token}"}
+            )
+            
+            user_data = user_response.json()
+            
+            logger.info(f"GitHub token verified for: {user_data['login']}")
+            return {
+                "username": user_data['login'],
+                "email": user_data.get('email'),
+                "name": user_data.get('name'),
+                "avatar_url": user_data.get('avatar_url'),
+                "github_id": user_data['id']
+            }
+```
+
+### **Rate Limiting et Security**
+
+#### **Rate Limiter**
+```python
+from collections import defaultdict
+from datetime import datetime, timedelta
+
+class RateLimiter:
+    """Limiteur de débit pour l'authentification"""
+    
+    def __init__(self):
+        self.attempts = defaultdict(list)
+        self.max_attempts = 5
+        self.window_minutes = 15
+    
+    def is_rate_limited(self, identifier: str) -> bool:
+        """Vérification du rate limiting"""
+        now = datetime.utcnow()
+        window_start = now - timedelta(minutes=self.window_minutes)
+        
+        # Nettoyage des tentatives anciennes
+        self.attempts[identifier] = [
+            attempt for attempt in self.attempts[identifier]
+            if attempt > window_start
+        ]
+        
+        # Vérification du nombre de tentatives
+        if len(self.attempts[identifier]) >= self.max_attempts:
+            logger.warning(f"Rate limit exceeded for: {identifier}")
+            return True
+        
+        return False
+    
+    def record_attempt(self, identifier: str):
+        """Enregistrement d'une tentative"""
+        self.attempts[identifier].append(datetime.utcnow())
+    
+    def reset_attempts(self, identifier: str):
+        """Reset des tentatives"""
+        self.attempts[identifier] = []
+```
+
+#### **Security Headers**
+```python
+from fastapi import Response
+
+class SecurityHeaders:
+    """En-têtes de sécurité"""
+    
+    @staticmethod
+    def add_security_headers(response: Response):
+        """Ajout des en-têtes de sécurité"""
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        response.headers["Content-Security-Policy"] = "default-src 'self'"
+```
+
+### **Endpoints d'authentification**
+
+#### **Login/Logout**
+```python
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, EmailStr
+
+router = APIRouter(prefix="/auth", tags=["authentication"])
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+    remember_me: bool = False
+
+class LoginResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+@router.post("/login", response_model=LoginResponse)
+async def login(
+    request: LoginRequest,
+    db: Session = Depends(get_db),
+    rate_limiter: RateLimiter = Depends(get_rate_limiter)
+):
+    """Authentification utilisateur"""
+    
+    # Vérification du rate limiting
+    if rate_limiter.is_rate_limited(request.username):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts"
+        )
+    
+    # Vérification des identifiants
+    user = db.query(User).filter(User.username == request.username).first()
+    if not user or not password_manager.verify_password(request.password, user.hashed_password):
+        rate_limiter.record_attempt(request.username)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid credentials"
+        )
+    
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Inactive user"
+        )
+    
+    # Création des tokens
+    permissions = get_user_permissions(user)
+    access_token = jwt_manager.create_access_token(user.id, user.username, permissions)
+    refresh_token = jwt_manager.create_refresh_token(user.id)
+    
+    # Reset du rate limiter
+    rate_limiter.reset_attempts(request.username)
+    
+    # Audit log
+    logger.info(f"User logged in: {user.username}")
+    
+    return LoginResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        expires_in=jwt_manager.access_token_expire_minutes * 60
+    )
+```
+
+Cette architecture d'authentification fournit une sécurité robuste avec JWT, OAuth 2.0, rate limiting et conformité RGPD pour le système FormChat.

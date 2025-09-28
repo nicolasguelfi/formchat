@@ -1,0 +1,798 @@
+---
+title: "Advanced Patterns"
+description: "Advanced patterns for configuration, monitoring, cache and MCP"
+priority: 2
+category: "core"
+tags: ["patterns", "advanced", "configuration", "monitoring", "cache", "mcp"]
+globs: ["**/*.py", "**/*.md"]
+dependencies: ["universal/development/error-handling.mdc"]
+referenced_by: ["project/api/authentication.mdc", "project/data/database.mdc", "universal/devops/deployment.mdc", "project/tools/mcp.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# Advanced Patterns
+
+## Overview
+This file contains advanced patterns for configuration, monitoring, cache and MCP integration. These patterns build upon the base patterns.
+
+## Imports and References
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+- REFERENCE: universal/development/error-handling.mdc#LoggingPattern
+- REFERENCE: universal/development/error-handling.mdc#AsyncPattern
+
+## Advanced Patterns
+
+### Configuration Pattern
+```python
+# Pattern for centralized configuration management
+# Referenced by: project/api/authentication.mdc, project/data/database.mdc
+
+from typing import Dict, Any, Optional, Union
+from functools import lru_cache
+import os
+import json
+from pathlib import Path
+from universal.development.error_handling import BaseError, ConfigurationError, logger
+
+class ConfigurationError(BaseError):
+    """Erreur de configuration spécifique"""
+    pass
+
+class ConfigManager:
+    """Gestionnaire de configuration centralisé"""
+    
+    def __init__(self, config_file: str = "config.json", env_prefix: str = ""):
+        self.config_file = Path(config_file)
+        self.env_prefix = env_prefix
+        self._config = {}
+        self._load_config()
+    
+    def _load_config(self):
+        """Chargement de la configuration depuis fichier et variables d'environnement"""
+        # Chargement depuis fichier
+        if self.config_file.exists():
+            try:
+                with open(self.config_file, 'r', encoding='utf-8') as f:
+                    self._config = json.load(f)
+                logger.info(f"Configuration loaded from {self.config_file}")
+            except Exception as e:
+                logger.error(f"Failed to load config from {self.config_file}: {e}")
+                raise ConfigurationError(f"Failed to load config: {e}")
+        
+        # Override avec variables d'environnement
+        self._override_with_env()
+    
+    def _override_with_env(self):
+        """Override avec variables d'environnement"""
+        env_mappings = {
+            'DATABASE_URL': 'database.url',
+            'REDIS_URL': 'cache.redis_url',
+            'JWT_SECRET_KEY': 'auth.jwt_secret',
+            'ENCRYPTION_KEY': 'security.encryption_key',
+            'API_HOST': 'api.host',
+            'API_PORT': 'api.port',
+            'LOG_LEVEL': 'logging.level',
+            'ENVIRONMENT': 'environment'
+        }
+        
+        for env_var, config_path in env_mappings.items():
+            env_value = os.getenv(env_var)
+            if env_value is not None:
+                # Conversion de type automatique
+                converted_value = self._convert_env_value(env_value, config_path)
+                self._set_nested_value(config_path, converted_value)
+                logger.debug(f"Environment override: {config_path} = {env_value}")
+    
+    def _convert_env_value(self, value: str, config_path: str) -> Union[str, int, float, bool]:
+        """Automatic conversion of environment values"""
+        # Boolean conversion
+        if value.lower() in ('true', 'false'):
+            return value.lower() == 'true'
+        
+        # Numeric conversion
+        if config_path in ['api.port', 'cache.redis_port']:
+            try:
+                return int(value)
+            except ValueError:
+                logger.warning(f"Invalid integer value for {config_path}: {value}")
+                return value
+        
+        return value
+    
+    def _set_nested_value(self, path: str, value: Any):
+        """Définition de valeur imbriquée"""
+        keys = path.split('.')
+        current = self._config
+        
+        for key in keys[:-1]:
+            if key not in current:
+                current[key] = {}
+            current = current[key]
+        
+        current[keys[-1]] = value
+    
+    def get(self, key: str, default: Any = None) -> Any:
+        """Récupération de configuration"""
+        keys = key.split('.')
+        current = self._config
+        
+        try:
+            for k in keys:
+                current = current[k]
+            return current
+        except (KeyError, TypeError):
+            if default is not None:
+                return default
+            logger.warning(f"Configuration key not found: {key}")
+            return None
+    
+    def get_required(self, key: str) -> Any:
+        """Récupération de configuration obligatoire"""
+        value = self.get(key)
+        if value is None:
+            raise ConfigurationError(f"Required configuration key not found: {key}")
+        return value
+    
+    @lru_cache(maxsize=128)
+    def get_cached(self, key: str, default: Any = None) -> Any:
+        """Récupération avec cache"""
+        return self.get(key, default)
+    
+    def set(self, key: str, value: Any):
+        """Définition de configuration"""
+        self._set_nested_value(key, value)
+    
+    def reload(self):
+        """Rechargement de la configuration"""
+        self._load_config()
+        # Invalidation du cache
+        self.get_cached.cache_clear()
+    
+    def validate_required(self, required_keys: list):
+        """Validation des clés obligatoires"""
+        missing_keys = []
+        for key in required_keys:
+            if self.get(key) is None:
+                missing_keys.append(key)
+        
+        if missing_keys:
+            raise ConfigurationError(f"Missing required configuration keys: {missing_keys}")
+    
+    def get_all(self) -> Dict[str, Any]:
+        """Récupération de toute la configuration"""
+        return self._config.copy()
+    
+    def export_config(self, file_path: str):
+        """Export de la configuration"""
+        with open(file_path, 'w', encoding='utf-8') as f:
+            json.dump(self._config, f, indent=2, default=str)
+
+# Instance globale
+config = ConfigManager()
+```
+
+### Cache Pattern
+```python
+# Standard pattern for caching
+# Referenced by: python/libraries/redis.mdc, python/performance/optimization.mdc
+
+import json
+import hashlib
+import pickle
+from typing import Any, Optional, Callable, Union
+from functools import wraps
+from datetime import datetime, timedelta
+from universal.development.error_handling import BaseError, logger, AsyncManager
+
+class CacheError(BaseError):
+    """Erreur de cache"""
+    pass
+
+class CacheManager:
+    """Gestionnaire de cache standardisé"""
+    
+    def __init__(self, backend=None, default_ttl: int = 3600, serializer: str = "json"):
+        self.backend = backend
+        self.default_ttl = default_ttl
+        self.serializer = serializer
+        self._stats = {
+            "hits": 0,
+            "misses": 0,
+            "sets": 0,
+            "deletes": 0,
+            "errors": 0
+        }
+    
+    def cache_key(self, prefix: str, *args, **kwargs) -> str:
+        """Génération de clé de cache"""
+        key_data = f"{prefix}:{args}:{sorted(kwargs.items())}"
+        hash_key = hashlib.md5(key_data.encode()).hexdigest()
+        return f"cache:{hash_key}"
+    
+    def serialize(self, data: Any) -> bytes:
+        """Sérialisation des données"""
+        try:
+            if self.serializer == "json":
+                return json.dumps(data, default=str).encode('utf-8')
+            elif self.serializer == "pickle":
+                return pickle.dumps(data)
+            else:
+                raise CacheError(f"Unknown serializer: {self.serializer}")
+        except Exception as e:
+            logger.error(f"Serialization failed: {e}")
+            raise CacheError(f"Serialization failed: {e}")
+    
+    def deserialize(self, data: bytes) -> Any:
+        """Désérialisation des données"""
+        try:
+            if self.serializer == "json":
+                return json.loads(data.decode('utf-8'))
+            elif self.serializer == "pickle":
+                return pickle.loads(data)
+            else:
+                raise CacheError(f"Unknown serializer: {self.serializer}")
+        except Exception as e:
+            logger.error(f"Deserialization failed: {e}")
+            raise CacheError(f"Deserialization failed: {e}")
+    
+    def get(self, key: str) -> Optional[Any]:
+        """Récupération depuis le cache"""
+        if not self.backend:
+            self._stats["misses"] += 1
+            return None
+        
+        try:
+            data = self.backend.get(key)
+            if data is not None:
+                self._stats["hits"] += 1
+                logger.debug(f"Cache hit for key: {key}")
+                return self.deserialize(data)
+            else:
+                self._stats["misses"] += 1
+                logger.debug(f"Cache miss for key: {key}")
+                return None
+        except Exception as e:
+            self._stats["errors"] += 1
+            logger.warning(f"Cache get error for key {key}: {e}")
+            return None
+    
+    def set(self, key: str, value: Any, ttl: Optional[int] = None) -> bool:
+        """Stockage dans le cache"""
+        if not self.backend:
+            return False
+        
+        try:
+            ttl = ttl or self.default_ttl
+            serialized_data = self.serialize(value)
+            
+            if hasattr(self.backend, 'setex'):
+                # Redis
+                self.backend.setex(key, ttl, serialized_data)
+            else:
+                # Autre backend
+                self.backend.set(key, serialized_data)
+            
+            self._stats["sets"] += 1
+            logger.debug(f"Cache set for key: {key} (TTL: {ttl}s)")
+            return True
+        except Exception as e:
+            self._stats["errors"] += 1
+            logger.warning(f"Cache set error for key {key}: {e}")
+            return False
+    
+    def delete(self, key: str) -> bool:
+        """Suppression du cache"""
+        if not self.backend:
+            return False
+        
+        try:
+            self.backend.delete(key)
+            self._stats["deletes"] += 1
+            logger.debug(f"Cache delete for key: {key}")
+            return True
+        except Exception as e:
+            self._stats["errors"] += 1
+            logger.warning(f"Cache delete error for key {key}: {e}")
+            return False
+    
+    def clear(self, pattern: str = None) -> bool:
+        """Nettoyage du cache"""
+        if not self.backend:
+            return False
+        
+        try:
+            if pattern and hasattr(self.backend, 'delete_pattern'):
+                # Redis avec pattern
+                self.backend.delete_pattern(pattern)
+            elif hasattr(self.backend, 'flushdb'):
+                # Redis flush
+                self.backend.flushdb()
+            else:
+                logger.warning("Clear operation not supported by cache backend")
+                return False
+            
+            logger.info(f"Cache cleared (pattern: {pattern or 'all'})")
+            return True
+        except Exception as e:
+            logger.error(f"Cache clear error: {e}")
+            return False
+    
+    def get_stats(self) -> Dict[str, Any]:
+        """Statistiques du cache"""
+        total_requests = self._stats["hits"] + self._stats["misses"]
+        hit_rate = (self._stats["hits"] / total_requests * 100) if total_requests > 0 else 0
+        
+        return {
+            **self._stats,
+            "hit_rate_percent": round(hit_rate, 2),
+            "total_requests": total_requests
+        }
+
+def cached(prefix: str, ttl: int = 3600, serializer: str = "json"):
+    """Decorator pour mise en cache automatique"""
+    def decorator(func: Callable):
+        @wraps(func)
+        async def wrapper(*args, **kwargs):
+            cache_manager = CacheManager(serializer=serializer)
+            cache_key = cache_manager.cache_key(prefix, *args, **kwargs)
+            
+            # Vérifier le cache
+            cached_result = cache_manager.get(cache_key)
+            if cached_result is not None:
+                return cached_result
+            
+            # Exécuter la fonction et mettre en cache
+            result = await func(*args, **kwargs)
+            cache_manager.set(cache_key, result, ttl)
+            return result
+        
+        return wrapper
+    return decorator
+
+# Global instance (will be configured with the appropriate backend)
+cache_manager = CacheManager()
+```
+
+### Monitoring Pattern
+```python
+# Pattern for monitoring and metrics
+# Referenced by: python/performance/optimization.mdc, universal/devops/deployment.mdc
+
+from typing import Dict, Any, List, Optional
+from datetime import datetime, timedelta
+from collections import deque
+import time
+import psutil
+from .core.patterns.base import BaseError, logger
+
+class MonitoringError(BaseError):
+    """Erreur de monitoring"""
+    pass
+
+class MetricCollector:
+    """Collecteur de métriques"""
+    
+    def __init__(self, max_history: int = 1000):
+        self.max_history = max_history
+        self.metrics: Dict[str, deque] = {}
+        self.start_time = datetime.utcnow()
+    
+    def record_metric(self, name: str, value: Union[float, int], 
+                     timestamp: Optional[datetime] = None, tags: Dict[str, str] = None):
+        """Enregistrement d'une métrique"""
+        if timestamp is None:
+            timestamp = datetime.utcnow()
+        
+        if name not in self.metrics:
+            self.metrics[name] = deque(maxlen=self.max_history)
+        
+        self.metrics[name].append({
+            "value": value,
+            "timestamp": timestamp,
+            "tags": tags or {}
+        })
+    
+    def get_metric_stats(self, name: str, window_minutes: int = 60) -> Dict[str, Any]:
+        """Statistiques d'une métrique"""
+        if name not in self.metrics:
+            return {"error": "Metric not found"}
+        
+        now = datetime.utcnow()
+        window_start = now - timedelta(minutes=window_minutes)
+        
+        # Filter metrics within the window
+        recent_metrics = [
+            m for m in self.metrics[name]
+            if m["timestamp"] > window_start
+        ]
+        
+        if not recent_metrics:
+            return {"error": "No data in window"}
+        
+        values = [m["value"] for m in recent_metrics]
+        
+        return {
+            "name": name,
+            "count": len(values),
+            "min": min(values),
+            "max": max(values),
+            "avg": sum(values) / len(values),
+            "sum": sum(values),
+            "window_minutes": window_minutes,
+            "first_timestamp": recent_metrics[0]["timestamp"].isoformat(),
+            "last_timestamp": recent_metrics[-1]["timestamp"].isoformat()
+        }
+    
+    def get_all_metrics(self) -> Dict[str, Any]:
+        """Récupération de toutes les métriques"""
+        return {
+            name: self.get_metric_stats(name) 
+            for name in self.metrics.keys()
+        }
+    
+    def clear_metric(self, name: str):
+        """Suppression d'une métrique"""
+        if name in self.metrics:
+            del self.metrics[name]
+            logger.info(f"Metric cleared: {name}")
+
+class SystemMonitor:
+    """Moniteur système"""
+    
+    def __init__(self, metric_collector: MetricCollector = None):
+        self.metric_collector = metric_collector or MetricCollector()
+        self.start_time = datetime.utcnow()
+        self._last_collection = None
+    
+    def collect_system_metrics(self):
+        """Collecte des métriques système"""
+        now = datetime.utcnow()
+        
+        try:
+            # CPU
+            cpu_percent = psutil.cpu_percent(interval=1)
+            self.metric_collector.record_metric("system.cpu_percent", cpu_percent, now)
+            
+            # Memory
+            memory = psutil.virtual_memory()
+            self.metric_collector.record_metric("system.memory_percent", memory.percent, now)
+            self.metric_collector.record_metric("system.memory_available_mb", memory.available / 1024 / 1024, now)
+            
+            # Disque
+            disk = psutil.disk_usage('/')
+            disk_percent = (disk.used / disk.total) * 100
+            self.metric_collector.record_metric("system.disk_percent", disk_percent, now)
+            self.metric_collector.record_metric("system.disk_free_gb", disk.free / 1024 / 1024 / 1024, now)
+            
+            # Uptime
+            uptime = (now - self.start_time).total_seconds()
+            self.metric_collector.record_metric("system.uptime_seconds", uptime, now)
+            
+            # Processus
+            process = psutil.Process()
+            self.metric_collector.record_metric("process.cpu_percent", process.cpu_percent(), now)
+            self.metric_collector.record_metric("process.memory_mb", process.memory_info().rss / 1024 / 1024, now)
+            
+            self._last_collection = now
+            logger.debug("System metrics collected")
+            
+        except Exception as e:
+            logger.error(f"Failed to collect system metrics: {e}")
+    
+    def get_system_stats(self, window_minutes: int = 60) -> Dict[str, Any]:
+        """Statistiques système"""
+        self.collect_system_metrics()
+        
+        system_metrics = [
+            "system.cpu_percent",
+            "system.memory_percent", 
+            "system.disk_percent",
+            "system.uptime_seconds",
+            "process.cpu_percent",
+            "process.memory_mb"
+        ]
+        
+        stats = {}
+        for metric in system_metrics:
+            stats[metric] = self.metric_collector.get_metric_stats(metric, window_minutes)
+        
+        return {
+            "timestamp": datetime.utcnow().isoformat(),
+            "collection_interval": "1 minute",
+            "metrics": stats
+        }
+    
+    def get_health_status(self) -> Dict[str, Any]:
+        """System health status"""
+        try:
+            # Quick collection of current metrics
+            cpu_percent = psutil.cpu_percent(interval=0.1)
+            memory_percent = psutil.virtual_memory().percent
+            disk_percent = (psutil.disk_usage('/').used / psutil.disk_usage('/').total) * 100
+            
+            # Status determination
+            status = "healthy"
+            issues = []
+            
+            if cpu_percent > 80:
+                status = "warning"
+                issues.append(f"High CPU usage: {cpu_percent:.1f}%")
+            
+            if memory_percent > 85:
+                status = "warning" if status == "healthy" else "critical"
+                issues.append(f"High memory usage: {memory_percent:.1f}%")
+            
+            if disk_percent > 90:
+                status = "critical"
+                issues.append(f"Low disk space: {disk_percent:.1f}% used")
+            
+            return {
+                "status": status,
+                "timestamp": datetime.utcnow().isoformat(),
+                "metrics": {
+                    "cpu_percent": cpu_percent,
+                    "memory_percent": memory_percent,
+                    "disk_percent": disk_percent
+                },
+                "issues": issues
+            }
+            
+        except Exception as e:
+            return {
+                "status": "error",
+                "timestamp": datetime.utcnow().isoformat(),
+                "error": str(e)
+            }
+
+class PerformanceTracker:
+    """Tracker de performance"""
+    
+    def __init__(self, metric_collector: MetricCollector = None):
+        self.metric_collector = metric_collector or MetricCollector()
+    
+    def track_execution_time(self, operation_name: str):
+        """Decorator pour tracker le temps d'exécution"""
+        def decorator(func: Callable):
+            @wraps(func)
+            async def wrapper(*args, **kwargs):
+                start_time = time.time()
+                try:
+                    result = await func(*args, **kwargs)
+                    execution_time = time.time() - start_time
+                    self.metric_collector.record_metric(
+                        f"performance.{operation_name}.execution_time_ms",
+                        execution_time * 1000,
+                        tags={"status": "success"}
+                    )
+                    return result
+                except Exception as e:
+                    execution_time = time.time() - start_time
+                    self.metric_collector.record_metric(
+                        f"performance.{operation_name}.execution_time_ms",
+                        execution_time * 1000,
+                        tags={"status": "error", "error_type": type(e).__name__}
+                    )
+                    raise
+            
+            @wraps(func)
+            def sync_wrapper(*args, **kwargs):
+                start_time = time.time()
+                try:
+                    result = func(*args, **kwargs)
+                    execution_time = time.time() - start_time
+                    self.metric_collector.record_metric(
+                        f"performance.{operation_name}.execution_time_ms",
+                        execution_time * 1000,
+                        tags={"status": "success"}
+                    )
+                    return result
+                except Exception as e:
+                    execution_time = time.time() - start_time
+                    self.metric_collector.record_metric(
+                        f"performance.{operation_name}.execution_time_ms",
+                        execution_time * 1000,
+                        tags={"status": "error", "error_type": type(e).__name__}
+                    )
+                    raise
+            
+            return wrapper if asyncio.iscoroutinefunction(func) else sync_wrapper
+        return decorator
+
+# Instances globales
+metric_collector = MetricCollector()
+system_monitor = SystemMonitor(metric_collector)
+performance_tracker = PerformanceTracker(metric_collector)
+```
+
+### MCP Integration Pattern
+```python
+# Pattern for MCP integration
+# Referenced by: project/tools/mcp.mdc
+
+from typing import Dict, Any, Optional, List
+import asyncio
+import json
+from universal.development.error_handling import BaseError, logger, AsyncManager
+
+class MCPError(BaseError):
+    """Erreur MCP"""
+    pass
+
+class MCPClient:
+    """Client MCP standardisé"""
+    
+    def __init__(self, server_name: str, config: Dict[str, Any]):
+        self.server_name = server_name
+        self.config = config
+        self.client = None
+        self.connected = False
+        self.last_query_time = None
+    
+    async def connect(self) -> bool:
+        """Connexion au serveur MCP"""
+        try:
+            # Simulation de connexion MCP
+            # In a real implementation, this would use the MCP SDK
+            logger.info(f"Connecting to MCP server: {self.server_name}")
+            
+            # Simulation d'une connexion
+            await asyncio.sleep(0.1)
+            
+            self.connected = True
+            logger.info(f"Connected to MCP server: {self.server_name}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Failed to connect to MCP server {self.server_name}: {e}")
+            self.connected = False
+            raise MCPError(f"Connection failed: {e}")
+    
+    async def disconnect(self):
+        """Déconnexion du serveur MCP"""
+        if self.connected:
+            logger.info(f"Disconnecting from MCP server: {self.server_name}")
+            self.connected = False
+    
+    @AsyncManager.timeout_after(30)
+    async def query(self, query: str, context: Dict[str, Any] = None) -> Dict[str, Any]:
+        """Requête vers le serveur MCP"""
+        if not self.connected:
+            await self.connect()
+        
+        try:
+            self.last_query_time = datetime.utcnow()
+            
+            # Request construction
+            mcp_request = {
+                "query": query,
+                "context": context or {},
+                "server": self.server_name,
+                "timestamp": self.last_query_time.isoformat()
+            }
+            
+            logger.debug(f"MCP query to {self.server_name}: {query[:100]}...")
+            
+            # MCP request simulation
+            # In a real implementation, this would use the MCP SDK
+            await asyncio.sleep(0.2)  # Simulation de latence
+            
+            # Response simulation
+            response = {
+                "result": f"Response from {self.server_name} for query: {query}",
+                "metadata": {
+                    "server": self.server_name,
+                    "query_time": self.last_query_time.isoformat(),
+                    "processing_time_ms": 200
+                }
+            }
+            
+            logger.debug(f"MCP response from {self.server_name}: {len(response['result'])} chars")
+            return response
+            
+        except Exception as e:
+            logger.error(f"MCP query failed to {self.server_name}: {e}")
+            raise MCPError(f"Query failed: {e}")
+    
+    async def get_documentation(self, topic: str, language: str = "python") -> str:
+        """Récupération de documentation via MCP"""
+        query = f"Show me the latest {topic} documentation and examples in {language}"
+        context = {
+            "topic": topic,
+            "language": language,
+            "type": "documentation"
+        }
+        
+        response = await self.query(query, context)
+        return response.get("result", "")
+    
+    async def get_examples(self, topic: str, count: int = 3) -> List[str]:
+        """Récupération d'exemples via MCP"""
+        query = f"Provide {count} practical examples of {topic} with code"
+        context = {
+            "topic": topic,
+            "count": count,
+            "type": "examples"
+        }
+        
+        response = await self.query(query, context)
+        # Parsing des exemples (simulation)
+        examples = response.get("result", "").split("\n\n")
+        return [ex.strip() for ex in examples if ex.strip()][:count]
+    
+    async def get_best_practices(self, topic: str) -> str:
+        """Récupération de bonnes pratiques via MCP"""
+        query = f"What are the best practices for {topic}?"
+        context = {
+            "topic": topic,
+            "type": "best_practices"
+        }
+        
+        response = await self.query(query, context)
+        return response.get("result", "")
+    
+    def get_stats(self) -> Dict[str, Any]:
+        """Statistiques du client MCP"""
+        return {
+            "server_name": self.server_name,
+            "connected": self.connected,
+            "last_query_time": self.last_query_time.isoformat() if self.last_query_time else None,
+            "config": self.config
+        }
+
+class MCPManager:
+    """Gestionnaire de clients MCP"""
+    
+    def __init__(self):
+        self.clients: Dict[str, MCPClient] = {}
+    
+    def add_client(self, name: str, config: Dict[str, Any]) -> MCPClient:
+        """Ajout d'un client MCP"""
+        client = MCPClient(name, config)
+        self.clients[name] = client
+        logger.info(f"MCP client added: {name}")
+        return client
+    
+    async def connect_all(self):
+        """Connexion de tous les clients"""
+        tasks = [client.connect() for client in self.clients.values()]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        for client, result in zip(self.clients.values(), results):
+            if isinstance(result, Exception):
+                logger.error(f"Failed to connect MCP client {client.server_name}: {result}")
+    
+    async def disconnect_all(self):
+        """Déconnexion de tous les clients"""
+        tasks = [client.disconnect() for client in self.clients.values()]
+        await asyncio.gather(*tasks, return_exceptions=True)
+    
+    def get_client(self, name: str) -> Optional[MCPClient]:
+        """Récupération d'un client"""
+        return self.clients.get(name)
+    
+    def get_all_stats(self) -> Dict[str, Any]:
+        """Statistiques de tous les clients"""
+        return {
+            name: client.get_stats() 
+            for name, client in self.clients.items()
+        }
+
+# Instance globale
+mcp_manager = MCPManager()
+```
+
+## Utilisation dans les Autres Patterns
+
+### Reference Template
+```markdown
+# In other rule files, use:
+
+## Imports and References
+- REFERENCE: python/patterns/advanced.mdc#ConfigurationPattern
+- REFERENCE: python/patterns/advanced.mdc#CachePattern
+- REFERENCE: python/patterns/advanced.mdc#MonitoringPattern
+- REFERENCE: python/patterns/advanced.mdc#MCPIntegrationPattern
+```
+
+These advanced patterns provide sophisticated functionality for configuration, cache, monitoring and MCP integration, while building upon the base patterns for consistency.

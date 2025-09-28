@@ -1,0 +1,351 @@
+---
+title: "Impact Analyzer Agent"
+description: "Agent d'analyse d'impact des changements sur le projet"
+priority: 2
+category: "environment"
+tags: ["impact", "analysis", "dependencies", "changes", "graph"]
+globs: ["**/*.py", "**/*.yaml", "**/*.yml", "**/*.json"]
+dependencies: []
+referenced_by: []
+version: "1.0.0"
+last_updated: "2024-09-28"
+---
+
+# Impact Analyzer Agent
+
+## Vue d'ensemble
+Agent Cursor qui analyse l'impact des changements de code sur le projet. Utilise des outils réels comme `depfinder`, `importlab`, et des scripts personnalisés pour construire un graphe de dépendances et identifier les effets de bord.
+
+## Règles de déclenchement
+
+### **Analyse d'impact sur changement de code**
+```yaml
+rules:
+  - name: impact_analysis_on_change
+    trigger: "code_changed"
+    condition: "file_path matches '**/*.py'"
+    commands:
+      - "uv run depfinder --json {file_path}"
+      - "uv run importlab --json {file_path}"
+      - "find . -name '*.py' -exec grep -l 'from {module}' {} \\;"
+    parse_output: true
+    on_impact_detected:
+      - type: "analyze"
+        message: "🔍 Impact analysis for {file_path}"
+        severity: "info"
+      - type: "show_dependencies"
+        message: "Files that may be affected: {affected_files}"
+        action: "show_in_chat"
+    on_no_impact:
+      - type: "notify"
+        message: "✅ No significant impact detected"
+        severity: "info"
+```
+
+### **Analyse des imports modifiés**
+```yaml
+  - name: import_impact_analysis
+    trigger: "imports_changed"
+    condition: "file_path matches '**/*.py'"
+    commands:
+      - "grep -r 'import {module}' --include='*.py' . | grep -v __pycache__"
+      - "grep -r 'from {module}' --include='*.py' . | grep -v __pycache__"
+    parse_output: true
+    on_import_usage:
+      - type: "alert"
+        message: "⚠️ Import '{module}' is used in {count} files"
+        severity: "warning"
+      - type: "show_usage"
+        message: "Usage locations: {locations}"
+        action: "show_in_chat"
+    on_unused_import:
+      - type: "suggest"
+        message: "🗑️ Import '{module}' appears to be unused"
+        severity: "info"
+      - type: "suggest_removal"
+        message: "Consider removing unused import"
+        action: "remove_import"
+```
+
+### **Analyse des fonctions/classes modifiées**
+```yaml
+  - name: function_impact_analysis
+    trigger: "function_changed"
+    condition: "file_path matches '**/*.py'"
+    commands:
+      - "grep -r '{function_name}' --include='*.py' . | grep -v __pycache__"
+      - "grep -r '{class_name}' --include='*.py' . | grep -v __pycache__"
+    parse_output: true
+    on_function_usage:
+      - type: "analyze"
+        message: "🔍 Function '{function_name}' is used in {count} files"
+        severity: "info"
+      - type: "show_usage"
+        message: "Usage locations: {locations}"
+        action: "show_in_chat"
+    on_class_usage:
+      - type: "analyze"
+        message: "🔍 Class '{class_name}' is used in {count} files"
+        severity: "info"
+      - type: "show_usage"
+        message: "Usage locations: {locations}"
+        action: "show_in_chat"
+```
+
+## Commandes spécifiques
+
+### **Analyse des dépendances avec depfinder**
+```bash
+# Analyse des dépendances d'un fichier
+uv run depfinder --json backend/api/endpoints.py
+
+# Analyse des dépendances du projet
+uv run depfinder --json .
+
+# Analyse avec exclusions
+uv run depfinder --json --exclude tests,migrations,__pycache__ .
+
+# Analyse des dépendances manquantes
+uv run depfinder --json --missing .
+```
+
+### **Analyse des imports avec importlab**
+```bash
+# Analyse des imports d'un fichier
+uv run importlab --json backend/models/user.py
+
+# Analyse des imports du projet
+uv run importlab --json .
+
+# Analyse avec résolution des imports
+uv run importlab --json --resolve .
+
+# Analyse des imports circulaires
+uv run importlab --json --circular .
+```
+
+### **Recherche d'utilisation**
+```bash
+# Recherche d'utilisation d'un module
+grep -r "import requests" --include="*.py" . | grep -v __pycache__
+
+# Recherche d'utilisation d'une fonction
+grep -r "def validate_form" --include="*.py" . | grep -v __pycache__
+
+# Recherche d'utilisation d'une classe
+grep -r "class User" --include="*.py" . | grep -v __pycache__
+
+# Recherche d'utilisation avec contexte
+grep -r "validate_form" --include="*.py" -A 2 -B 2 . | grep -v __pycache__
+```
+
+## Types d'impact analysés
+
+### **Impact des imports**
+```python
+# Types d'impact des imports
+import_impact_types = [
+    'module_import',      # Import d'un module
+    'function_import',    # Import d'une fonction spécifique
+    'class_import',       # Import d'une classe
+    'package_import',     # Import d'un package
+    'relative_import',    # Import relatif
+    'wildcard_import',    # Import avec *
+]
+```
+
+### **Impact des fonctions**
+```python
+# Types d'impact des fonctions
+function_impact_types = [
+    'function_call',      # Appel de fonction
+    'method_call',        # Appel de méthode
+    'decorator_usage',    # Utilisation comme décorateur
+    'callback_usage',     # Utilisation comme callback
+    'inheritance',        # Héritage de classe
+    'composition',        # Composition d'objets
+]
+```
+
+### **Impact des classes**
+```python
+# Types d'impact des classes
+class_impact_types = [
+    'instantiation',      # Instanciation de classe
+    'inheritance',        # Héritage de classe
+    'composition',        # Composition d'objets
+    'method_override',    # Surcharge de méthode
+    'interface_implementation', # Implémentation d'interface
+    'mixin_usage',        # Utilisation comme mixin
+]
+```
+
+## Actions et suggestions
+
+### **En cas d'impact détecté**
+1. **Identification des fichiers affectés** avec liste détaillée
+2. **Analyse du niveau d'impact** (critique, important, mineur)
+3. **Suggestion de tests** pour valider les changements
+4. **Proposition de migration** si nécessaire
+
+### **En cas d'import modifié**
+1. **Identification des utilisations** de l'import
+2. **Vérification de la compatibilité** avec les changements
+3. **Suggestion de mise à jour** des fichiers affectés
+4. **Proposition de tests** de régression
+
+### **En cas de fonction/classe modifiée**
+1. **Identification des appels** à la fonction/classe
+2. **Analyse de la compatibilité** des signatures
+3. **Suggestion de mise à jour** des utilisations
+4. **Proposition de tests** de validation
+
+## Configuration
+
+### **Paramètres de l'agent**
+```yaml
+impact_analyzer:
+  depfinder_config:
+    exclude_dirs: ["tests", "migrations", "__pycache__", ".git", ".venv", "venv"]
+    include_dirs: ["backend", "frontend"]
+    missing_deps: true
+    json_output: true
+  
+  importlab_config:
+    resolve_imports: true
+    circular_deps: true
+    json_output: true
+    exclude_dirs: ["tests", "migrations", "__pycache__"]
+  
+  search_config:
+    include_patterns: ["*.py"]
+    exclude_patterns: ["*test*.py", "*__pycache__*"]
+    context_lines: 2
+    case_sensitive: false
+```
+
+### **Fichiers de configuration**
+```ini
+# .impact-analyzer.ini
+[depfinder]
+exclude_dirs = tests,migrations,__pycache__,.git,.venv,venv
+include_dirs = backend,frontend
+missing_deps = true
+json_output = true
+
+[importlab]
+resolve_imports = true
+circular_deps = true
+json_output = true
+exclude_dirs = tests,migrations,__pycache__
+
+[search]
+include_patterns = *.py
+exclude_patterns = *test*.py,*__pycache__*
+context_lines = 2
+case_sensitive = false
+```
+
+## Utilisation pratique
+
+### **Déclenchement automatique**
+- **Changement de code** → Analyse d'impact automatique
+- **Modification d'imports** → Vérification des utilisations
+- **Changement de fonction/classe** → Analyse des appels
+
+### **Commandes manuelles**
+```bash
+# Dans le chat Cursor
+"Please analyze the impact of changes in the current file"
+"Show me what files use the function I just modified"
+"Check if my import changes affect other files"
+"Analyze the dependency graph for this module"
+```
+
+### **Notifications intelligentes**
+- **🔍 Impact détecté** avec liste des fichiers affectés
+- **⚠️ Utilisations multiples** avec localisations
+- **🗑️ Imports inutilisés** avec suggestions de suppression
+- **✅ Aucun impact** avec confirmation
+
+## Intégration avec le projet
+
+### **Scripts d'analyse d'impact**
+```bash
+#!/bin/bash
+# scripts/impact-analysis.sh
+
+echo "🔍 Running impact analysis..."
+
+# Analyse des dépendances
+uv run depfinder --json . > dependencies.json
+
+# Analyse des imports
+uv run importlab --json . > imports.json
+
+# Recherche d'utilisation
+grep -r "import " --include="*.py" . > import-usage.txt
+
+echo "✅ Impact analysis completed"
+```
+
+### **Graphe de dépendances**
+```python
+# scripts/dependency-graph.py
+import json
+import networkx as nx
+import matplotlib.pyplot as plt
+
+def build_dependency_graph():
+    """Construit un graphe de dépendances du projet"""
+    with open('dependencies.json', 'r') as f:
+        deps = json.load(f)
+    
+    G = nx.DiGraph()
+    
+    for module, dependencies in deps.items():
+        G.add_node(module)
+        for dep in dependencies:
+            G.add_edge(module, dep)
+    
+    return G
+
+def visualize_dependency_graph():
+    """Visualise le graphe de dépendances"""
+    G = build_dependency_graph()
+    
+    plt.figure(figsize=(12, 8))
+    pos = nx.spring_layout(G)
+    nx.draw(G, pos, with_labels=True, node_size=3000, node_color='lightblue')
+    plt.title("Dependency Graph")
+    plt.savefig("dependency-graph.png")
+    plt.show()
+```
+
+### **Rapports d'impact**
+```python
+# scripts/impact-report.py
+import json
+from datetime import datetime
+
+def generate_impact_report(changed_file, impact_data):
+    """Génère un rapport d'impact des changements"""
+    report = {
+        'timestamp': datetime.now().isoformat(),
+        'changed_file': changed_file,
+        'impact_summary': {
+            'affected_files': len(impact_data.get('affected_files', [])),
+            'critical_changes': impact_data.get('critical_changes', []),
+            'minor_changes': impact_data.get('minor_changes', []),
+        },
+        'recommendations': impact_data.get('recommendations', []),
+        'tests_suggested': impact_data.get('tests_suggested', []),
+    }
+    
+    with open(f'impact-report-{datetime.now().strftime("%Y%m%d-%H%M%S")}.json', 'w') as f:
+        json.dump(report, f, indent=2)
+    
+    return report
+```
+
+Cet agent utilise des **outils d'analyse réels** et des **commandes terminal** pour fournir une analyse d'impact complète et intelligente des changements de code.

@@ -1,0 +1,4 @@
+# Cursor Ignore File for Rules Directory
+# Exclude the _excluded directory and all its subdirectories
+_excluded/
+_excluded/**

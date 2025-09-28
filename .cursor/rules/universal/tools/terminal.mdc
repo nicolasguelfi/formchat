@@ -1,0 +1,245 @@
+---
+title: "Terminal Guidelines"
+description: "Rules for terminal usage by the Cursor agent"
+priority: 1
+category: "environment"
+tags: ["terminal", "commands", "execution", "environment", "uv", "automation"]
+globs: ["**/*"]
+dependencies: []
+referenced_by: [".cursorrules", "project/tools/agents/tools.agent.test.mdc", "project/tools/agents/tools.agent.security.mdc", "project/tools/agents/tools.agent.quality.mdc", "project/tools/agents/tools.agent.docs.mdc", "project/tools/agents/tools.agent.impact.mdc"]
+version: "1.0.0"
+last_updated: "2024-09-28"
+---
+
+# Terminal Guidelines for Cursor Agent
+
+## Vue d'ensemble
+Ces règles définissent comment l'agent de développement Cursor doit utiliser le terminal et exécuter des commandes dans l'environnement de développement.
+
+## Règles fondamentales
+
+### **1. Gestionnaire de paquets Python**
+- **ALWAYS use `uv`** for all Python package management and virtual environment operations
+- **NEVER use `pip`** - user prefers `uv` environment exclusively [[memory:8304139]]
+- **NEVER use `conda`** - stick to `uv` for consistency
+- Use `uv add`, `uv remove`, `uv sync` for package management
+- Use `uv run` for executing Python tools and scripts
+
+### **2. Exécution des commandes**
+- **Execute commands directly** without asking user to run them manually [[memory:8304079]]
+- **All terminal commands should be executed automatically** by the assistant
+- Use `is_background: true` for long-running processes
+- Never ask user to run commands - execute them directly via terminal tools
+
+### **3. Environnement et chemins**
+- Use **absolute paths** when possible for tool calls
+- Execute commands in the **project's virtual environment**
+- Ensure commands are run from the **correct working directory**
+- Check current working directory before executing commands
+
+### **4. Gestion des erreurs**
+- **Check command success** and handle errors appropriately
+- Verify exit codes before proceeding with dependent operations
+- Provide meaningful error messages when commands fail
+- Handle timeouts and long-running operations gracefully
+
+### **5. Tests et validation**
+- **Never run tests on this machine** - user performs tests on another environment [[memory:8304081]]
+- Never create or run tests - user handles testing separately [[memory:8304076]]
+- Focus on code generation and validation, not test execution
+
+### **6. Processus en arrière-plan**
+- Use `is_background: true` for:
+  - Long-running servers
+  - Build processes
+  - File watching operations
+  - Continuous monitoring tasks
+
+## Commandes spécifiques
+
+### **Package Management avec uv**
+```bash
+# Installation de paquets
+uv add package-name
+uv add "package-name>=1.0.0"
+uv add --dev package-name  # Pour les dépendances de développement
+
+# Suppression de paquets
+uv remove package-name
+
+# Synchronisation
+uv sync  # Installe toutes les dépendances
+uv sync --dev  # Inclut les dépendances de développement
+
+# Exécution d'outils
+uv run pytest
+uv run ruff check
+uv run mypy
+uv run black .
+```
+
+### **Exécution d'agents spécialisés**
+```bash
+# Tests
+uv run pytest --maxfail=1 --disable-warnings -q
+uv run pytest --cov=backend --cov-report=term-missing
+
+# Sécurité
+uv run bandit -r . -f json -ll
+uv run safety check --json
+
+# Qualité de code
+uv run ruff check --output-format=json
+uv run mypy --json-report /tmp/mypy-report.json
+
+# Documentation
+uv run pydocstyle --json
+uv run sphinx-build -b html docs/ docs/_build/html
+
+# Analyse d'impact
+uv run depfinder --json
+uv run importlab --json
+```
+
+### **Navigation et fichiers**
+```bash
+# Vérification du répertoire courant
+pwd
+ls -la
+
+# Navigation
+cd /path/to/project
+cd backend
+cd frontend
+
+# Recherche de fichiers
+find . -name "*.py" -type f
+grep -r "pattern" --include="*.py" .
+```
+
+## Patterns d'utilisation
+
+### **Pattern d'exécution standard**
+```python
+# Bon pattern
+await run_terminal_cmd(
+    command="uv run pytest --maxfail=1",
+    explanation="Running tests to verify code quality",
+    is_background=False
+)
+
+# Mauvais pattern (ne pas faire)
+# "Please run: uv run pytest"
+# "Could you execute this command for me?"
+```
+
+### **Pattern de vérification d'erreur**
+```python
+# Bon pattern
+result = await run_terminal_cmd("uv run ruff check")
+if result.exit_code != 0:
+    # Handle error appropriately
+    logger.error(f"Ruff check failed: {result.stderr}")
+else:
+    # Process successful result
+    logger.info("Code quality check passed")
+```
+
+### **Pattern de processus long**
+```python
+# Bon pattern pour serveurs
+await run_terminal_cmd(
+    command="uv run python -m uvicorn main:app --reload",
+    explanation="Starting development server",
+    is_background=True
+)
+```
+
+## Configuration et environnement
+
+### **Variables d'environnement**
+```bash
+# Vérifier l'environnement
+echo $VIRTUAL_ENV
+which python
+which uv
+
+# Configuration uv
+uv --version
+uv python list
+```
+
+### **Structure de projet**
+```bash
+# Vérifier la structure
+tree -L 2
+ls -la
+find . -name "pyproject.toml"
+find . -name "uv.lock"
+```
+
+## Intégration avec les agents
+
+### **Références dans les agents**
+Chaque agent spécialisé doit référencer ces guidelines :
+
+```yaml
+# Dans chaque agent .mdc
+dependencies: ["terminal-guidelines.mdc"]
+referenced_by: ["terminal-guidelines.mdc"]
+
+# Commandes doivent suivre le pattern uv
+commands:
+  - "uv run [tool] [options]"  # REFERENCE: terminal-guidelines.mdc#CommandPatterns
+```
+
+### **Exemples d'intégration**
+```python
+# test-monitor-agent.mdc
+# REFERENCE: terminal-guidelines.mdc#PackageManagement
+commands:
+  - "uv run pytest --maxfail=1 --disable-warnings -q"  # REFERENCE: terminal-guidelines.mdc#TestCommands
+
+# security-audit-agent.mdc  
+# REFERENCE: terminal-guidelines.mdc#SecurityCommands
+commands:
+  - "uv run bandit -r . -f json -ll"  # REFERENCE: terminal-guidelines.mdc#SecurityPatterns
+```
+
+## Avantages de cette approche
+
+### **1. Modulaire**
+- Règles centralisées dans un fichier dédié
+- Référencées par tous les agents
+- Facile à maintenir et modifier
+
+### **2. Cohérent**
+- Même patterns utilisés partout
+- Même gestion d'erreurs
+- Même approche d'exécution
+
+### **3. Évolutif**
+- Ajout facile de nouvelles commandes
+- Modification centralisée des patterns
+- Nouvelles règles peuvent référencer les existantes
+
+### **4. Traçable**
+- Références explicites dans tous les agents
+- Facilite la compréhension des dépendances
+- Aide au debugging et maintenance
+
+## Utilisation
+
+### **Pour l'agent Cursor**
+1. Lire `terminal-guidelines.mdc` en priorité
+2. Appliquer les patterns définis
+3. Exécuter les commandes selon les règles
+4. Gérer les erreurs selon les patterns
+
+### **Pour les développeurs**
+1. Consulter les guidelines pour comprendre les patterns
+2. Voir les références dans chaque agent
+3. Suivre les mêmes patterns dans le développement
+4. Ajouter de nouveaux patterns si nécessaire
+
+Cette approche garantit une utilisation cohérente et efficace du terminal par l'agent de développement Cursor.

@@ -1,0 +1,43 @@
+---
+title: "Project Overview Rules"
+description: "Vue d'ensemble du projet et contexte métier"
+priority: 1
+category: "core"
+tags: ["project", "overview", "context", "requirements"]
+globs: ["**/*.py", "**/*.md", "**/*.json"]
+dependencies: []
+referenced_by: ["project/stack/langgraph.mdc", "python/frameworks/fastapi.mdc", "python/frameworks/pydantic.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# Project Overview Rules
+
+## Project Context
+This is a dynamic form chatbot project using LangGraph + LangChain for backend, ChatLit for frontend, and Railway for deployment. The system uses JSON Schema + Pydantic for configuration and validation.
+
+## Technology Stack
+- Backend: LangGraph, LangChain, FastAPI, Pydantic, SQLAlchemy, Redis
+- Frontend: ChatLit, Streamlit
+- Database: PostgreSQL + Redis
+- Deployment: Railway, Docker
+- Configuration: JSON Schema with custom extensions
+
+## Key Requirements
+- Support 3000 concurrent users
+- Multi-language support (fr, en, es, etc.)
+- RGPD compliance
+- Complex forms with conditional logic and calculations
+- File upload and processing
+- Google Sheets/Drive integration
+- Real-time validation
+- Scalable architecture
+
+## Development Philosophy
+- Modular, unitary scripts rather than monolithic orchestrators
+- Use `uv` for all package management
+- Async/await for I/O operations
+- Type hints for all functions
+- Proper error handling with custom exceptions
+- Security-first approach
+- Performance optimization for high concurrency

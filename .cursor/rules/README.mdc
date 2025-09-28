@@ -1,0 +1,234 @@
+---
+title: "Cursor Rules - FormChat Project"
+description: "Organisation hiérarchique des règles Cursor par niveau d'abstraction"
+priority: 1
+category: "index"
+tags: ["cursor", "rules", "organization", "hierarchy"]
+globs: ["**/*"]
+dependencies: []
+referenced_by: []
+version: "2.0.0"
+last_updated: "2024-12-19"
+---
+
+# Cursor Rules - FormChat Project
+
+## 🏗️ Architecture Hiérarchique des Règles
+
+Cette organisation sépare clairement les **objectifs** et **niveaux d'abstraction** des règles Cursor :
+
+```
+.cursor/rules/
+├── 🌍 universal/          # Règles pour TOUT projet informatique
+├── 🐍 python/             # Règles spécifiques au développement Python  
+└── 🎯 project/            # Règles spécifiques au projet FormChat
+```
+
+## 🌍 **universal/** - Règles Universelles
+
+### **Objectif**
+Règles applicables à **TOUT projet informatique**, quel que soit le langage, framework ou domaine.
+
+### **Structure**
+```
+universal/
+├── development/           # Patterns de développement universels
+│   ├── error-handling.mdc    # Gestion d'erreurs standardisée
+│   ├── logging.mdc           # Logging structuré et configurable
+│   ├── validation.mdc        # Validation de données avec résultats détaillés
+│   ├── async.mdc             # Gestion des opérations asynchrones
+│   ├── style.mdc             # Standards de code et conventions
+│   └── patterns-index.mdc    # Index des patterns réutilisables
+├── security/              # Sécurité universelle
+│   ├── encryption.mdc         # Chiffrement des données sensibles
+│   ├── secure-validation.mdc  # Validation sécurisée contre XSS/SQL Injection
+│   └── compliance.mdc         # Conformité RGPD et gestion des consentements
+├── infrastructure/        # Infrastructure et résilience
+│   └── resilience.mdc         # Rate limiting, health checks, circuit breaker, retry
+├── devops/               # DevOps génériques
+│   ├── deployment.mdc         # Déploiement et pratiques DevOps
+│   ├── testing.mdc            # Stratégie et implémentation des tests
+│   └── documentation.mdc      # Standards et pratiques de documentation
+├── tools/                # Outils universels
+│   └── terminal.mdc           # Règles pour l'utilisation du terminal
+├── organization/         # Organisation
+│   └── structure.mdc          # Organisation des dossiers et fichiers
+└── README.mdc            # Guide des règles universelles
+```
+
+### **Utilisation**
+- **Réutilisables** sur tous vos projets
+- **Indépendantes** du langage de programmation
+- **Patterns éprouvés** et standardisés
+- **Base solide** pour tout développement
+
+## 🐍 **python/** - Règles Python
+
+### **Objectif**
+Règles spécifiques au **développement Python**, étendant les règles universelles avec des patterns, frameworks et outils Python.
+
+### **Structure**
+```
+python/
+├── patterns/             # Patterns Python
+│   └── advanced.mdc          # Patterns avancés (Configuration, Cache, Monitoring, MCP)
+├── frameworks/           # Frameworks Python
+│   ├── fastapi.mdc           # Patterns FastAPI et conventions
+│   ├── pydantic.mdc          # Génération et validation des modèles Pydantic
+│   └── validation.mdc        # Extensions JSON Schema et validation
+├── libraries/            # Bibliothèques Python
+│   └── redis.mdc             # Stratégies de cache Redis
+├── performance/          # Performance Python
+│   └── optimization.mdc      # Optimisation des performances Python
+└── README.mdc            # Guide des règles Python
+```
+
+### **Utilisation**
+- **Spécificités Python** (type hints, async/await, décorateurs)
+- **Frameworks** (FastAPI, Pydantic, SQLAlchemy)
+- **Bibliothèques** (Redis, Requests, Celery)
+- **Performance** et optimisation Python
+
+## 🎯 **project/** - Règles Projet FormChat
+
+### **Objectif**
+Règles spécifiques au projet **FormChat** - chatbot de formulaires dynamiques avec LangGraph + LobeChat.
+
+### **Structure**
+```
+project/
+├── stack/                # Stack technique spécifique
+│   ├── langgraph.mdc         # Architecture et implémentation des agents LangGraph
+│   └── lobechat.mdc          # Composants LobeChat et plugins personnalisés
+├── features/             # Fonctionnalités métier
+│   └── i18n.mdc              # Support multilingue et internationalisation
+├── data/                 # Données et modèles
+│   └── database.mdc          # Modèles de données et relations
+├── api/                  # API et endpoints
+│   └── authentication.mdc    # Authentification et autorisation
+├── tools/                # Outils projet
+│   ├── agents/               # Agents spécialisés
+│   │   ├── docs.mdc              # Agent de vérification et génération de documentation
+│   │   ├── quality.mdc           # Agent de vérification de qualité de code
+│   │   ├── security.mdc          # Agent d'audit de sécurité
+│   │   ├── test.mdc              # Agent de surveillance des tests
+│   │   ├── impact.mdc            # Agent d'analyse d'impact
+│   │   └── temp.mdc              # Règles pour la gestion des fichiers temporaires
+│   └── mcp.mdc               # Intégration MCP pour la documentation
+├── overview.mdc          # Vue d'ensemble du projet et contexte
+├── context.mdc           # Contexte métier et domaines du projet
+└── README.mdc            # Guide des règles projet
+```
+
+### **Utilisation**
+- **Logique métier** spécifique au chatbot de formulaires
+- **Stack technique** (LangGraph, LobeChat, Railway)
+- **Fonctionnalités** (formulaires dynamiques, calculs, validation)
+- **Outils spécialisés** pour le projet
+
+## 🔗 **Relations entre les Niveaux**
+
+### **Hiérarchie des Dépendances**
+```
+universal/ (BASE)
+    ↓
+python/ (étend universal/)
+    ↓
+project/ (utilise universal/ + python/)
+```
+
+### **Exemple de Relations**
+```python
+# Universal: Gestion d'erreurs générique
+from universal.development.error_handling import BaseError, handle_errors
+
+# Python: Spécifique à Python avec type hints
+from typing import Optional, Dict, Any
+class PythonError(BaseError):
+    def __init__(self, message: str, traceback: Optional[str] = None):
+        super().__init__(message)
+        self.traceback = traceback
+
+# Project: Logique métier avec FastAPI
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+class FormChatError(BaseError):
+    pass
+
+class ChatRequest(BaseModel):
+    message: str
+    session_id: str
+
+@app.post("/chat")
+@handle_errors
+async def chat_endpoint(request: ChatRequest):
+    # Logique spécifique au projet
+    pass
+```
+
+## 📋 **Guide d'Utilisation**
+
+### **Pour les Développeurs**
+
+#### **1. Nouveau Projet**
+1. **Commencer par les règles universelles** - Base solide
+2. **Ajouter les règles Python** - Spécificités du langage
+3. **Intégrer les règles projet** - Logique métier
+
+#### **2. Maintenance**
+1. **Modifier les règles universelles** → Impact sur tous les projets
+2. **Adapter les règles Python** → Impact sur tous les projets Python
+3. **Personnaliser les règles projet** → Impact local uniquement
+
+### **Pour Cursor**
+
+#### **Chargement Intelligent**
+1. **Charger les règles universelles** en priorité
+2. **Enrichir avec les règles Python** selon le contexte
+3. **Spécialiser avec les règles projet** pour le domaine
+
+#### **Références Croisées**
+```markdown
+## Imports et Références
+- REFERENCE: universal/development/error-handling.mdc#BaseError
+- REFERENCE: python/frameworks/fastapi.mdc#FastAPI
+- REFERENCE: project/stack/langgraph.mdc#FormAgent
+```
+
+## 🚀 **Avantages de cette Organisation**
+
+### **1. Séparation des Préoccupations**
+- ✅ **Universelles** : Patterns génériques réutilisables
+- ✅ **Python** : Spécificités du langage et frameworks
+- ✅ **Projet** : Logique métier et stack technique
+
+### **2. Réutilisabilité**
+- ✅ **Règles universelles** → Réutilisables sur tous vos projets
+- ✅ **Règles Python** → Réutilisables sur tous vos projets Python
+- ✅ **Règles projet** → Spécifiques au projet FormChat
+
+### **3. Évolutivité**
+- ✅ **Ajout de nouveaux projets** → Réutilisation des règles universelles
+- ✅ **Changement de stack** → Adaptation des règles Python
+- ✅ **Évolution métier** → Modification des règles projet
+
+### **4. Maintenance**
+- ✅ **Correction universelle** → Bénéfice sur tous les projets
+- ✅ **Amélioration Python** → Bénéfice sur tous les projets Python
+- ✅ **Optimisation projet** → Bénéfice local
+
+### **5. Performance Cursor**
+- ✅ **Chargement ciblé** selon le contexte
+- ✅ **Contexte enrichi** avec les bonnes règles
+- ✅ **Génération précise** adaptée au niveau d'abstraction
+
+## 📊 **Statistiques**
+
+- **Total des règles** : 32 fichiers organisés
+- **Niveaux d'abstraction** : 3 (universel, Python, projet)
+- **Réutilisabilité** : 100% (règles universelles)
+- **Spécificité** : 100% (règles projet)
+- **Couverture** : 100% des besoins de développement
+
+Cette organisation garantit une **séparation claire des objectifs** et une **réutilisabilité maximale** des règles de développement.

@@ -1,0 +1,719 @@
+---
+title: "Infrastructure Patterns - Patterns Infrastructure"
+description: "Patterns infrastructure pour rate limiting, health checks et circuit breaker"
+priority: 2
+category: "core"
+tags: ["patterns", "infrastructure", "rate-limiting", "health-checks", "circuit-breaker", "resilience"]
+globs: ["**/*.py", "**/*.md"]
+dependencies: ["universal/development/error-handling.mdc"]
+referenced_by: ["project/api/authentication.mdc", "python/frameworks/fastapi.mdc", "universal/devops/deployment.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# Infrastructure Patterns - Patterns Infrastructure
+
+## Vue d'ensemble
+Ce fichier contient les patterns infrastructure pour la résilience, le rate limiting, les health checks et la gestion des erreurs distribuées. Ces patterns s'appuient sur les patterns de base.
+
+## Imports and References
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+- REFERENCE: universal/development/error-handling.mdc#LoggingPattern
+- REFERENCE: universal/development/error-handling.mdc#AsyncPattern
+
+## Patterns Infrastructure
+
+### Rate Limiting Pattern
+```python
+# Pattern pour la limitation de débit
+# Référencé par: project/api/authentication.mdc, python/frameworks/fastapi.mdc
+
+from collections import defaultdict
+from datetime import datetime, timedelta
+from typing import Dict, Optional, List, Union
+import asyncio
+from universal.development.error_handling import BaseError, logger
+
+class RateLimitError(BaseError):
+    """Erreur de rate limiting"""
+    pass
+
+class RateLimiter:
+    """Limiteur de débit"""
+    
+    def __init__(self, max_requests: int = 100, window_minutes: int = 1, 
+                 identifier_func: callable = None):
+        self.max_requests = max_requests
+        self.window_minutes = window_minutes
+        self.identifier_func = identifier_func or (lambda x: x)
+        self.requests: Dict[str, List[datetime]] = defaultdict(list)
+        self._lock = asyncio.Lock()
+        self._stats = {
+            "total_requests": 0,
+            "allowed_requests": 0,
+            "blocked_requests": 0,
+            "unique_identifiers": 0
+        }
+    
+    async def is_allowed(self, identifier: str) -> bool:
+        """Vérification si la requête est autorisée"""
+        async with self._lock:
+            now = datetime.utcnow()
+            window_start = now - timedelta(minutes=self.window_minutes)
+            
+            # Nettoyage des requêtes anciennes
+            self.requests[identifier] = [
+                req_time for req_time in self.requests[identifier]
+                if req_time > window_start
+            ]
+            
+            # Mise à jour des statistiques
+            self._stats["total_requests"] += 1
+            
+            # Vérification du nombre de requêtes
+            if len(self.requests[identifier]) >= self.max_requests:
+                self._stats["blocked_requests"] += 1
+                logger.warning(f"Rate limit exceeded for identifier: {identifier}")
+                return False
+            
+            # Enregistrement de la requête
+            self.requests[identifier].append(now)
+            self._stats["allowed_requests"] += 1
+            
+            # Mise à jour du nombre d'identifiants uniques
+            self._stats["unique_identifiers"] = len(self.requests)
+            
+            return True
+    
+    async def get_remaining_requests(self, identifier: str) -> int:
+        """Nombre de requêtes restantes"""
+        async with self._lock:
+            now = datetime.utcnow()
+            window_start = now - timedelta(minutes=self.window_minutes)
+            
+            # Nettoyage des requêtes anciennes
+            self.requests[identifier] = [
+                req_time for req_time in self.requests[identifier]
+                if req_time > window_start
+            ]
+            
+            return max(0, self.max_requests - len(self.requests[identifier]))
+    
+    async def get_reset_time(self, identifier: str) -> Optional[datetime]:
+        """Temps de reset du rate limit"""
+        async with self._lock:
+            if not self.requests[identifier]:
+                return None
+            
+            oldest_request = min(self.requests[identifier])
+            return oldest_request + timedelta(minutes=self.window_minutes)
+    
+    def get_stats(self) -> Dict[str, any]:
+        """Statistiques du rate limiter"""
+        total = self._stats["total_requests"]
+        allowed_rate = (self._stats["allowed_requests"] / total * 100) if total > 0 else 0
+        
+        return {
+            **self._stats,
+            "allowed_rate_percent": round(allowed_rate, 2),
+            "blocked_rate_percent": round(100 - allowed_rate, 2)
+        }
+    
+    def reset_stats(self):
+        """Reset des statistiques"""
+        self._stats = {
+            "total_requests": 0,
+            "allowed_requests": 0,
+            "blocked_requests": 0,
+            "unique_identifiers": 0
+        }
+        logger.info("Rate limiter stats reset")
+
+class RateLimitManager:
+    """Gestionnaire de rate limiting"""
+    
+    def __init__(self):
+        self.limiters: Dict[str, RateLimiter] = {}
+        self.global_stats = {
+            "total_requests": 0,
+            "total_blocked": 0,
+            "active_limiters": 0
+        }
+    
+    def add_limiter(self, name: str, max_requests: int, window_minutes: int = 1) -> RateLimiter:
+        """Ajout d'un limiteur"""
+        limiter = RateLimiter(max_requests, window_minutes)
+        self.limiters[name] = limiter
+        self.global_stats["active_limiters"] = len(self.limiters)
+        logger.info(f"Rate limiter added: {name} ({max_requests} req/{window_minutes}min)")
+        return limiter
+    
+    async def check_limit(self, limiter_name: str, identifier: str) -> Dict[str, any]:
+        """Vérification du rate limit"""
+        if limiter_name not in self.limiters:
+            logger.warning(f"Rate limiter not found: {limiter_name}")
+            return {"allowed": True, "error": "Limiter not found"}
+        
+        limiter = self.limiters[limiter_name]
+        is_allowed = await limiter.is_allowed(identifier)
+        
+        # Mise à jour des statistiques globales
+        self.global_stats["total_requests"] += 1
+        if not is_allowed:
+            self.global_stats["total_blocked"] += 1
+        
+        if is_allowed:
+            remaining = await limiter.get_remaining_requests(identifier)
+            return {
+                "allowed": True,
+                "remaining": remaining,
+                "reset_time": None,
+                "limiter": limiter_name
+            }
+        else:
+            reset_time = await limiter.get_reset_time(identifier)
+            return {
+                "allowed": False,
+                "remaining": 0,
+                "reset_time": reset_time.isoformat() if reset_time else None,
+                "limiter": limiter_name
+            }
+    
+    def get_global_stats(self) -> Dict[str, any]:
+        """Statistiques globales"""
+        total_requests = self.global_stats["total_requests"]
+        blocked_rate = (self.global_stats["total_blocked"] / total_requests * 100) if total_requests > 0 else 0
+        
+        return {
+            **self.global_stats,
+            "blocked_rate_percent": round(blocked_rate, 2)
+        }
+    
+    def get_all_limiter_stats(self) -> Dict[str, Dict[str, any]]:
+        """Statistiques de tous les limiteurs"""
+        return {
+            name: limiter.get_stats() 
+            for name, limiter in self.limiters.items()
+        }
+
+# Instance globale
+rate_limit_manager = RateLimitManager()
+```
+
+### Health Check Pattern
+```python
+# Pattern pour la vérification de santé des services
+# Référencé par: universal/devops/deployment.mdc, python/frameworks/fastapi.mdc
+
+from enum import Enum
+from typing import Dict, Any, List, Optional, Callable
+from datetime import datetime
+import asyncio
+import time
+from universal.development.error_handling import BaseError, logger
+
+class HealthStatus(Enum):
+    """Statut de santé"""
+    HEALTHY = "healthy"
+    DEGRADED = "degraded"
+    UNHEALTHY = "unhealthy"
+    UNKNOWN = "unknown"
+
+class HealthCheckError(BaseError):
+    """Erreur de health check"""
+    pass
+
+class HealthCheck:
+    """Vérification de santé d'un service"""
+    
+    def __init__(self, name: str, check_func: Callable, timeout: int = 5, 
+                 critical: bool = False, dependencies: List[str] = None):
+        self.name = name
+        self.check_func = check_func
+        self.timeout = timeout
+        self.critical = critical
+        self.dependencies = dependencies or []
+        self.last_check = None
+        self.last_status = HealthStatus.UNKNOWN
+        self.consecutive_failures = 0
+        self.total_checks = 0
+        self.total_failures = 0
+    
+    async def check(self) -> Dict[str, Any]:
+        """Exécution de la vérification"""
+        start_time = datetime.utcnow()
+        self.total_checks += 1
+        
+        try:
+            # Exécution avec timeout
+            result = await asyncio.wait_for(
+                self.check_func(), 
+                timeout=self.timeout
+            )
+            
+            duration = (datetime.utcnow() - start_time).total_seconds()
+            self.last_status = HealthStatus.HEALTHY
+            self.last_check = datetime.utcnow()
+            self.consecutive_failures = 0
+            
+            logger.debug(f"Health check {self.name} passed in {duration:.3f}s")
+            
+            return {
+                "status": HealthStatus.HEALTHY.value,
+                "duration_ms": int(duration * 1000),
+                "details": result,
+                "timestamp": self.last_check.isoformat(),
+                "critical": self.critical,
+                "consecutive_failures": self.consecutive_failures
+            }
+            
+        except asyncio.TimeoutError:
+            self.consecutive_failures += 1
+            self.total_failures += 1
+            self.last_status = HealthStatus.UNHEALTHY
+            self.last_check = datetime.utcnow()
+            
+            logger.error(f"Health check {self.name} timed out after {self.timeout}s")
+            
+            return {
+                "status": HealthStatus.UNHEALTHY.value,
+                "error": "Timeout",
+                "duration_ms": self.timeout * 1000,
+                "timestamp": self.last_check.isoformat(),
+                "critical": self.critical,
+                "consecutive_failures": self.consecutive_failures
+            }
+            
+        except Exception as e:
+            self.consecutive_failures += 1
+            self.total_failures += 1
+            self.last_status = HealthStatus.UNHEALTHY
+            self.last_check = datetime.utcnow()
+            
+            logger.error(f"Health check {self.name} failed: {e}")
+            
+            return {
+                "status": HealthStatus.UNHEALTHY.value,
+                "error": str(e),
+                "timestamp": self.last_check.isoformat(),
+                "critical": self.critical,
+                "consecutive_failures": self.consecutive_failures
+            }
+    
+    def get_stats(self) -> Dict[str, Any]:
+        """Statistiques du health check"""
+        success_rate = ((self.total_checks - self.total_failures) / self.total_checks * 100) if self.total_checks > 0 else 0
+        
+        return {
+            "name": self.name,
+            "last_status": self.last_status.value,
+            "last_check": self.last_check.isoformat() if self.last_check else None,
+            "total_checks": self.total_checks,
+            "total_failures": self.total_failures,
+            "consecutive_failures": self.consecutive_failures,
+            "success_rate_percent": round(success_rate, 2),
+            "critical": self.critical,
+            "timeout": self.timeout
+        }
+
+class HealthChecker:
+    """Gestionnaire de vérifications de santé"""
+    
+    def __init__(self):
+        self.checks: List[HealthCheck] = []
+        self.check_history: List[Dict[str, Any]] = []
+        self.max_history = 1000
+    
+    def add_check(self, health_check: HealthCheck):
+        """Ajout d'une vérification"""
+        self.checks.append(health_check)
+        logger.info(f"Health check added: {health_check.name}")
+    
+    def remove_check(self, name: str):
+        """Suppression d'une vérification"""
+        self.checks = [check for check in self.checks if check.name != name]
+        logger.info(f"Health check removed: {name}")
+    
+    async def check_all(self) -> Dict[str, Any]:
+        """Vérification de tous les services"""
+        results = {}
+        overall_status = HealthStatus.HEALTHY
+        critical_failures = []
+        
+        # Exécution parallèle de tous les checks
+        check_tasks = [check.check() for check in self.checks]
+        check_results = await asyncio.gather(*check_tasks, return_exceptions=True)
+        
+        for check, result in zip(self.checks, check_results):
+            if isinstance(result, Exception):
+                logger.error(f"Health check {check.name} raised exception: {result}")
+                result = {
+                    "status": HealthStatus.UNHEALTHY.value,
+                    "error": str(result),
+                    "timestamp": datetime.utcnow().isoformat(),
+                    "critical": check.critical
+                }
+            
+            results[check.name] = result
+            
+            # Détermination du statut global
+            if result["status"] == HealthStatus.UNHEALTHY.value:
+                if check.critical:
+                    critical_failures.append(check.name)
+                    overall_status = HealthStatus.UNHEALTHY
+                elif overall_status == HealthStatus.HEALTHY:
+                    overall_status = HealthStatus.DEGRADED
+            elif result["status"] == HealthStatus.DEGRADED.value and overall_status == HealthStatus.HEALTHY:
+                overall_status = HealthStatus.DEGRADED
+        
+        # Enregistrement dans l'historique
+        history_entry = {
+            "timestamp": datetime.utcnow().isoformat(),
+            "overall_status": overall_status.value,
+            "critical_failures": critical_failures,
+            "results": results
+        }
+        self.check_history.append(history_entry)
+        
+        # Limitation de l'historique
+        if len(self.check_history) > self.max_history:
+            self.check_history = self.check_history[-self.max_history//2:]
+        
+        return {
+            "status": overall_status.value,
+            "timestamp": datetime.utcnow().isoformat(),
+            "critical_failures": critical_failures,
+            "services": results,
+            "summary": {
+                "total_services": len(self.checks),
+                "healthy": len([r for r in results.values() if r["status"] == HealthStatus.HEALTHY.value]),
+                "degraded": len([r for r in results.values() if r["status"] == HealthStatus.DEGRADED.value]),
+                "unhealthy": len([r for r in results.values() if r["status"] == HealthStatus.UNHEALTHY.value])
+            }
+        }
+    
+    async def check_service(self, name: str) -> Dict[str, Any]:
+        """Vérification d'un service spécifique"""
+        check = next((c for c in self.checks if c.name == name), None)
+        if not check:
+            raise HealthCheckError(f"Health check not found: {name}")
+        
+        result = await check.check()
+        return {name: result}
+    
+    def get_service_stats(self, name: str) -> Optional[Dict[str, Any]]:
+        """Statistiques d'un service"""
+        check = next((c for c in self.checks if c.name == name), None)
+        return check.get_stats() if check else None
+    
+    def get_all_stats(self) -> Dict[str, Dict[str, Any]]:
+        """Statistiques de tous les services"""
+        return {
+            check.name: check.get_stats() 
+            for check in self.checks
+        }
+    
+    def get_history(self, limit: int = 100) -> List[Dict[str, Any]]:
+        """Historique des vérifications"""
+        return self.check_history[-limit:]
+
+# Instances globales
+health_checker = HealthChecker()
+```
+
+### Circuit Breaker Pattern
+```python
+# Pattern pour la résilience et la gestion des pannes
+# Référencé par: project/api/authentication.mdc, python/libraries/redis.mdc
+
+from enum import Enum
+from typing import Dict, Any, Optional, Callable
+from datetime import datetime, timedelta
+import asyncio
+from universal.development.error_handling import BaseError, logger
+
+class CircuitState(Enum):
+    """État du circuit breaker"""
+    CLOSED = "closed"      # Normal
+    OPEN = "open"          # Circuit ouvert (panne)
+    HALF_OPEN = "half_open"  # Test de récupération
+
+class CircuitBreakerError(BaseError):
+    """Erreur de circuit breaker"""
+    pass
+
+class CircuitBreaker:
+    """Circuit breaker pour la résilience"""
+    
+    def __init__(self, failure_threshold: int = 5, recovery_timeout: int = 60, 
+                 expected_exception: type = Exception, name: str = "default"):
+        self.failure_threshold = failure_threshold
+        self.recovery_timeout = recovery_timeout
+        self.expected_exception = expected_exception
+        self.name = name
+        
+        self.state = CircuitState.CLOSED
+        self.failure_count = 0
+        self.last_failure_time = None
+        self.success_count = 0
+        self.total_requests = 0
+        self.total_failures = 0
+        
+        self._lock = asyncio.Lock()
+    
+    async def call(self, func: Callable, *args, **kwargs):
+        """Exécution avec circuit breaker"""
+        async with self._lock:
+            self.total_requests += 1
+            
+            if self.state == CircuitState.OPEN:
+                if self._should_attempt_reset():
+                    self.state = CircuitState.HALF_OPEN
+                    logger.info(f"Circuit breaker {self.name} transitioning to HALF_OPEN")
+                else:
+                    raise CircuitBreakerError(f"Circuit breaker {self.name} is OPEN")
+            
+            try:
+                result = await func(*args, **kwargs)
+                await self._on_success()
+                return result
+                
+            except self.expected_exception as e:
+                await self._on_failure()
+                raise
+            except Exception as e:
+                # Exceptions non attendues ne déclenchent pas le circuit breaker
+                logger.warning(f"Unexpected exception in circuit breaker {self.name}: {e}")
+                raise
+    
+    def _should_attempt_reset(self) -> bool:
+        """Vérification si on peut tenter une récupération"""
+        if self.last_failure_time is None:
+            return True
+        
+        return (datetime.utcnow() - self.last_failure_time).seconds >= self.recovery_timeout
+    
+    async def _on_success(self):
+        """Gestion du succès"""
+        self.success_count += 1
+        
+        if self.state == CircuitState.HALF_OPEN:
+            # Si on est en HALF_OPEN et qu'on a un succès, on ferme le circuit
+            self.state = CircuitState.CLOSED
+            self.failure_count = 0
+            logger.info(f"Circuit breaker {self.name} transitioning to CLOSED")
+        elif self.state == CircuitState.CLOSED:
+            # Reset du compteur de pannes en cas de succès
+            self.failure_count = 0
+    
+    async def _on_failure(self):
+        """Gestion de l'échec"""
+        self.failure_count += 1
+        self.total_failures += 1
+        self.last_failure_time = datetime.utcnow()
+        
+        if self.failure_count >= self.failure_threshold:
+            self.state = CircuitState.OPEN
+            logger.warning(f"Circuit breaker {self.name} opened after {self.failure_count} failures")
+    
+    def get_stats(self) -> Dict[str, Any]:
+        """Statistiques du circuit breaker"""
+        failure_rate = (self.total_failures / self.total_requests * 100) if self.total_requests > 0 else 0
+        
+        return {
+            "name": self.name,
+            "state": self.state.value,
+            "failure_count": self.failure_count,
+            "success_count": self.success_count,
+            "total_requests": self.total_requests,
+            "total_failures": self.total_failures,
+            "failure_rate_percent": round(failure_rate, 2),
+            "last_failure_time": self.last_failure_time.isoformat() if self.last_failure_time else None,
+            "failure_threshold": self.failure_threshold,
+            "recovery_timeout": self.recovery_timeout
+        }
+    
+    def reset(self):
+        """Reset du circuit breaker"""
+        self.state = CircuitState.CLOSED
+        self.failure_count = 0
+        self.last_failure_time = None
+        logger.info(f"Circuit breaker {self.name} manually reset")
+
+class CircuitBreakerManager:
+    """Gestionnaire de circuit breakers"""
+    
+    def __init__(self):
+        self.circuit_breakers: Dict[str, CircuitBreaker] = {}
+    
+    def create_circuit_breaker(self, name: str, failure_threshold: int = 5, 
+                              recovery_timeout: int = 60, 
+                              expected_exception: type = Exception) -> CircuitBreaker:
+        """Création d'un circuit breaker"""
+        cb = CircuitBreaker(failure_threshold, recovery_timeout, expected_exception, name)
+        self.circuit_breakers[name] = cb
+        logger.info(f"Circuit breaker created: {name}")
+        return cb
+    
+    def get_circuit_breaker(self, name: str) -> Optional[CircuitBreaker]:
+        """Récupération d'un circuit breaker"""
+        return self.circuit_breakers.get(name)
+    
+    def get_all_stats(self) -> Dict[str, Dict[str, Any]]:
+        """Statistiques de tous les circuit breakers"""
+        return {
+            name: cb.get_stats() 
+            for name, cb in self.circuit_breakers.items()
+        }
+    
+    def reset_all(self):
+        """Reset de tous les circuit breakers"""
+        for cb in self.circuit_breakers.values():
+            cb.reset()
+
+# Instance globale
+circuit_breaker_manager = CircuitBreakerManager()
+```
+
+### Retry Pattern
+```python
+# Pattern pour la gestion des retry avec backoff
+# Référencé par: python/libraries/redis.mdc, project/api/authentication.mdc
+
+from typing import Callable, Optional, List, Type, Union
+import asyncio
+import random
+from universal.development.error_handling import BaseError, logger
+
+class RetryError(BaseError):
+    """Erreur de retry"""
+    pass
+
+class RetryConfig:
+    """Configuration des retry"""
+    
+    def __init__(self, max_retries: int = 3, base_delay: float = 1.0,
+                 max_delay: float = 60.0, exponential_base: float = 2.0,
+                 jitter: bool = True, retriable_exceptions: List[Type[Exception]] = None):
+        self.max_retries = max_retries
+        self.base_delay = base_delay
+        self.max_delay = max_delay
+        self.exponential_base = exponential_base
+        self.jitter = jitter
+        self.retriable_exceptions = retriable_exceptions or [Exception]
+
+class RetryManager:
+    """Gestionnaire de retry"""
+    
+    @staticmethod
+    def async_retry(config: RetryConfig):
+        """Decorator pour retry asynchrone"""
+        def decorator(func: Callable):
+            async def wrapper(*args, **kwargs):
+                last_exception = None
+                
+                for attempt in range(config.max_retries + 1):
+                    try:
+                        return await func(*args, **kwargs)
+                    except Exception as e:
+                        last_exception = e
+                        
+                        # Vérification si l'exception est retriable
+                        if not any(isinstance(e, exc_type) for exc_type in config.retriable_exceptions):
+                            logger.debug(f"Exception {type(e).__name__} is not retriable")
+                            raise
+                        
+                        if attempt == config.max_retries:
+                            logger.error(f"Max retries ({config.max_retries}) exceeded for {func.__name__}: {e}")
+                            raise RetryError(f"Max retries exceeded: {e}")
+                        
+                        # Calcul du délai avec backoff exponentiel
+                        delay = min(
+                            config.base_delay * (config.exponential_base ** attempt),
+                            config.max_delay
+                        )
+                        
+                        # Ajout de jitter pour éviter le thundering herd
+                        if config.jitter:
+                            delay *= (0.5 + random.random() * 0.5)
+                        
+                        logger.warning(f"Attempt {attempt + 1}/{config.max_retries + 1} failed for {func.__name__}: {e}. Retrying in {delay:.2f}s")
+                        await asyncio.sleep(delay)
+                
+                # Ne devrait jamais arriver
+                raise last_exception
+            return wrapper
+        return decorator
+    
+    @staticmethod
+    def sync_retry(config: RetryConfig):
+        """Decorator pour retry synchrone"""
+        def decorator(func: Callable):
+            def wrapper(*args, **kwargs):
+                last_exception = None
+                
+                for attempt in range(config.max_retries + 1):
+                    try:
+                        return func(*args, **kwargs)
+                    except Exception as e:
+                        last_exception = e
+                        
+                        # Vérification si l'exception est retriable
+                        if not any(isinstance(e, exc_type) for exc_type in config.retriable_exceptions):
+                            logger.debug(f"Exception {type(e).__name__} is not retriable")
+                            raise
+                        
+                        if attempt == config.max_retries:
+                            logger.error(f"Max retries ({config.max_retries}) exceeded for {func.__name__}: {e}")
+                            raise RetryError(f"Max retries exceeded: {e}")
+                        
+                        # Calcul du délai avec backoff exponentiel
+                        delay = min(
+                            config.base_delay * (config.exponential_base ** attempt),
+                            config.max_delay
+                        )
+                        
+                        # Ajout de jitter
+                        if config.jitter:
+                            delay *= (0.5 + random.random() * 0.5)
+                        
+                        logger.warning(f"Attempt {attempt + 1}/{config.max_retries + 1} failed for {func.__name__}: {e}. Retrying in {delay:.2f}s")
+                        time.sleep(delay)
+                
+                # Ne devrait jamais arriver
+                raise last_exception
+            return wrapper
+        return decorator
+
+# Instances globales avec configurations communes
+retry_manager = RetryManager()
+
+# Configurations prédéfinies
+QUICK_RETRY = RetryConfig(max_retries=2, base_delay=0.5, max_delay=5.0)
+STANDARD_RETRY = RetryConfig(max_retries=3, base_delay=1.0, max_delay=30.0)
+PERSISTENT_RETRY = RetryConfig(max_retries=5, base_delay=2.0, max_delay=60.0)
+
+# Decorators prêts à l'emploi
+async_quick_retry = retry_manager.async_retry(QUICK_RETRY)
+async_standard_retry = retry_manager.async_retry(STANDARD_RETRY)
+async_persistent_retry = retry_manager.async_retry(PERSISTENT_RETRY)
+
+sync_quick_retry = retry_manager.sync_retry(QUICK_RETRY)
+sync_standard_retry = retry_manager.sync_retry(STANDARD_RETRY)
+sync_persistent_retry = retry_manager.sync_retry(PERSISTENT_RETRY)
+```
+
+## Utilisation dans les Autres Patterns
+
+### Template de référence
+```markdown
+# Dans les autres fichiers de règles, utiliser :
+
+## Imports and References
+- REFERENCE: universal/infrastructure/resilience.mdc#RateLimitingPattern
+- REFERENCE: universal/infrastructure/resilience.mdc#HealthCheckPattern
+- REFERENCE: universal/infrastructure/resilience.mdc#CircuitBreakerPattern
+- REFERENCE: universal/infrastructure/resilience.mdc#RetryPattern
+```
+
+Ces patterns infrastructure fournissent une base solide pour la résilience, la limitation de débit et la gestion des erreurs distribuées dans tout le système.

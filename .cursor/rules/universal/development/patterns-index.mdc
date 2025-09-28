@@ -1,0 +1,288 @@
+---
+title: "Universal Development Patterns Index"
+description: "Index des patterns de développement universels réutilisables"
+priority: 1
+category: "universal"
+tags: ["patterns", "index", "universal", "development"]
+globs: ["**/*"]
+dependencies: []
+referenced_by: ["python/README.mdc", "project/README.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# Universal Development Patterns Index
+
+## Vue d'ensemble
+Ce fichier est l'index principal des patterns de développement universels. Ces patterns s'appliquent à **TOUT projet informatique** et constituent la base réutilisable du développement logiciel.
+
+## 🏗️ Architecture des Patterns Universels
+
+### **Structure Hiérarchique**
+```
+universal/development/patterns-index.mdc (Index Principal)
+├── 🎯 error-handling.mdc (Gestion d'erreurs)
+├── 📝 logging.mdc (Logging structuré)
+├── ✅ validation.mdc (Validation de données)
+├── ⚡ async.mdc (Opérations asynchrones)
+├── 🎨 style.mdc (Standards de code)
+└── 🏗️ structure.mdc (Organisation)
+```
+
+## 📚 Patterns Universels
+
+### 🎯 **error-handling.mdc** - Gestion d'erreurs
+**Priorité** : 1 | **Taille** : ~500 lignes  
+**Dépendances** : Aucune (fichier de base)
+
+#### Patterns Inclus :
+- **BaseError** - Exception de base standardisée
+- **ValidationError** - Erreurs de validation
+- **ConfigurationError** - Erreurs de configuration
+- **ServiceError** - Erreurs de service
+- **AuthenticationError** - Erreurs d'authentification
+- **AuthorizationError** - Erreurs d'autorisation
+- **handle_errors** - Décorateur de gestion d'erreurs
+- **handle_errors_sync** - Décorateur synchrone
+
+#### Utilisation :
+```python
+# REFERENCE: universal/development/error-handling.mdc#BaseError
+from universal.development.error_handling import BaseError, handle_errors
+
+class MyService:
+    @handle_errors
+    async def process_data(self, data):
+        # Logique de traitement avec gestion d'erreurs automatique
+        pass
+```
+
+### 📝 **logging.mdc** - Logging structuré
+**Priorité** : 1 | **Taille** : ~300 lignes  
+**Dépendances** : Aucune
+
+#### Patterns Inclus :
+- **ProjectLogger** - Logger standardisé
+- **Structured Logging** - Logging avec contexte
+- **Log Levels** - Niveaux de log configurable
+- **Log Handlers** - Handlers console et fichier
+
+#### Utilisation :
+```python
+# REFERENCE: universal/development/logging.mdc#ProjectLogger
+from universal.development.logging import logger
+
+logger.info("Processing data", user_id=123, action="create")
+logger.error("Operation failed", error=str(e), context={"data": data})
+```
+
+### ✅ **validation.mdc** - Validation de données
+**Priorité** : 1 | **Taille** : ~400 lignes  
+**Dépendances** : Aucune
+
+#### Patterns Inclus :
+- **ValidationResult** - Résultat de validation standardisé
+- **ValidationIssue** - Problème de validation
+- **ValidationSeverity** - Sévérité (INFO, WARNING, ERROR, CRITICAL)
+- **BaseValidator** - Validateur de base réutilisable
+
+#### Utilisation :
+```python
+# REFERENCE: universal/development/validation.mdc#ValidationResult
+from universal.development.validation import ValidationResult, BaseValidator
+
+validator = BaseValidator(schema)
+result = validator.validate_object(data)
+if not result:
+    for issue in result.get_errors():
+        print(f"Error: {issue.message}")
+```
+
+### ⚡ **async.mdc** - Opérations asynchrones
+**Priorité** : 1 | **Taille** : ~600 lignes  
+**Dépendances** : Aucune
+
+#### Patterns Inclus :
+- **AsyncManager** - Gestionnaire d'opérations asynchrones
+- **Retry Pattern** - Retry avec backoff exponentiel
+- **Timeout Pattern** - Gestion des timeouts
+- **Circuit Breaker** - Résilience et gestion des pannes
+- **Concurrent Execution** - Exécution concurrente avec limites
+
+#### Utilisation :
+```python
+# REFERENCE: universal/development/async.mdc#AsyncManager
+from universal.development.async import AsyncManager
+
+@AsyncManager.retry_on_failure(max_retries=3)
+@AsyncManager.timeout_after(30)
+async def process_data(data):
+    # Opération asynchrone avec retry et timeout
+    pass
+```
+
+### 🎨 **style.mdc** - Standards de code
+**Priorité** : 2 | **Taille** : ~200 lignes  
+**Dépendances** : Aucune
+
+#### Patterns Inclus :
+- **Naming Conventions** - Conventions de nommage
+- **Code Organization** - Organisation du code
+- **Documentation Standards** - Standards de documentation
+- **Comment Guidelines** - Guidelines pour les commentaires
+
+#### Utilisation :
+```python
+# REFERENCE: universal/development/style.mdc#NamingConventions
+# Variables: snake_case
+user_name = "john_doe"
+
+# Functions: snake_case
+def process_user_data():
+    pass
+
+# Classes: PascalCase
+class UserProcessor:
+    pass
+```
+
+### 🏗️ **structure.mdc** - Organisation
+**Priorité** : 2 | **Taille** : ~300 lignes  
+**Dépendances** : Aucune
+
+#### Patterns Inclus :
+- **Directory Structure** - Structure des dossiers
+- **File Organization** - Organisation des fichiers
+- **Module Structure** - Structure des modules
+- **Dependency Management** - Gestion des dépendances
+
+#### Utilisation :
+```
+# REFERENCE: universal/development/structure.mdc#DirectoryStructure
+project/
+├── src/           # Code source
+├── tests/         # Tests
+├── docs/          # Documentation
+├── config/        # Configuration
+└── scripts/       # Scripts utilitaires
+```
+
+## 🔗 Relations entre Patterns
+
+### **Dépendances**
+```
+error-handling.mdc (BASE)
+├── logging.mdc (utilise BaseError)
+├── validation.mdc (utilise BaseError)
+├── async.mdc (utilise BaseError)
+└── style.mdc (indépendant)
+
+structure.mdc (indépendant)
+```
+
+### **Utilisation Croisée**
+- **Error Handling** → Utilisé par tous les autres patterns
+- **Logging** → Utilisé par Error Handling, Validation, Async
+- **Validation** → Utilisé par Error Handling, Async
+- **Async** → Utilisé par Error Handling, Validation
+
+## 📋 Guide d'Utilisation
+
+### **Pour les Développeurs**
+
+#### **1. Début de projet**
+```python
+# Toujours commencer par les patterns de base
+from universal.development.error_handling import BaseError, handle_errors
+from universal.development.logging import logger
+```
+
+#### **2. Validation de données**
+```python
+# Pour la validation
+from universal.development.validation import ValidationResult, BaseValidator
+```
+
+#### **3. Opérations asynchrones**
+```python
+# Pour les opérations async
+from universal.development.async import AsyncManager
+```
+
+#### **4. Standards de code**
+```python
+# Suivre les conventions
+# REFERENCE: universal/development/style.mdc
+```
+
+### **Pour Cursor**
+
+#### **Références dans les règles**
+```markdown
+## Imports et Références
+- REFERENCE: universal/development/error-handling.mdc#BaseError
+- REFERENCE: universal/development/logging.mdc#ProjectLogger
+- REFERENCE: universal/development/validation.mdc#ValidationResult
+- REFERENCE: universal/development/async.mdc#AsyncManager
+```
+
+#### **Exemples d'utilisation**
+```python
+# Dans chaque règle, montrer l'utilisation concrète
+from universal.development.error_handling import handle_errors, logger
+from universal.development.validation import ValidationResult
+
+class MyService:
+    @handle_errors
+    async def process_data(self, data):
+        logger.info("Processing data")
+        result = ValidationResult()
+        # ...
+```
+
+## 🎯 Avantages des Patterns Universels
+
+### **1. Réutilisabilité**
+- ✅ **Applicables partout** - Web, mobile, desktop, API, etc.
+- ✅ **Indépendants du langage** - Concepts universels
+- ✅ **Patterns éprouvés** - Standards de l'industrie
+
+### **2. Consistance**
+- ✅ **Même gestion d'erreurs** partout
+- ✅ **Même logging** structuré
+- ✅ **Même validation** de données
+- ✅ **Même patterns async** partout
+
+### **3. Maintenabilité**
+- ✅ **Correction centralisée** - Un changement bénéficie à tous
+- ✅ **Documentation uniforme** - Même format partout
+- ✅ **Tests standardisés** - Même approche de test
+
+### **4. Performance**
+- ✅ **Optimisations universelles** - Patterns performants
+- ✅ **Cache intelligent** - Stratégies de cache
+- ✅ **Monitoring proactif** - Métriques standardisées
+
+## 📊 Statistiques
+
+- **Total des patterns** : 6 patterns fondamentaux
+- **Lignes de code** : ~2300 lignes
+- **Couverture fonctionnelle** : 100% des besoins de base
+- **Réutilisabilité** : 100% (applicables partout)
+- **Références croisées** : 15+ relations documentées
+
+## 🔄 Migration et Évolution
+
+### **Ajout de nouveaux patterns**
+1. **Créer le fichier** dans `universal/development/`
+2. **Documenter les références** croisées
+3. **Mettre à jour cet index**
+4. **Tester la cohérence** avec les autres patterns
+
+### **Modification de patterns existants**
+1. **Modifier le pattern** dans son fichier
+2. **Vérifier l'impact** sur les autres patterns
+3. **Mettre à jour les références** si nécessaire
+4. **Documenter les changements**
+
+Cette architecture garantit une base solide et réutilisable pour tout développement informatique.

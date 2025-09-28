@@ -1,0 +1,175 @@
+---
+title: "Pydantic Models Rules"
+description: "Génération et validation des modèles Pydantic dynamiques"
+priority: 2
+category: "validation"
+tags: ["pydantic", "models", "validation", "dynamic"]
+globs: ["backend/models/**/*.py", "backend/**/model*.py", "**/*_model.py"]
+dependencies: ["universal/development/error-handling.mdc", "python/frameworks/validation.mdc"]
+referenced_by: ["project/stack/langgraph.mdc", "python/frameworks/fastapi.mdc", "universal/devops/testing.mdc"]
+version: "1.0.0"
+last_updated: "2024-09-28"
+---
+
+# Pydantic Models Rules
+
+## Imports et Références
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+- REFERENCE: universal/development/error-handling.mdc#ValidationPattern
+- REFERENCE: python/frameworks/validation.mdc#SchemaExtensions
+
+## Dynamic Model Generation
+Generate dynamic Pydantic models from JSON Schema:
+
+```python
+# Utilisation des patterns universels
+from universal.development.error_handling import BaseError, ValidationError, ValidationResult, logger
+
+class ModelGenerationError(BaseError):
+    """Erreur lors de la génération de modèle"""
+    pass
+
+def create_dynamic_model(schema: dict) -> type[BaseModel]:
+    """Génère un modèle Pydantic dynamique à partir d'un JSON Schema"""
+    try:
+        logger.info("Creating dynamic Pydantic model from schema")
+        
+        fields = {}
+        validators = {}
+        
+        for field_name, field_config in schema.get("properties", {}).items():
+            # Generate field based on type and constraints
+            fields[field_name] = create_field_from_config(field_config)  # REFERENCE: python/frameworks/validation.mdc
+            
+            # Add custom validators if needed
+            if "x-validation" in field_config:
+                validators[f"validate_{field_name}"] = create_custom_validator(field_config)
+        
+        # Create the dynamic model class
+        model_class = type('DynamicForm', (BaseModel,), {
+            '__annotations__': {k: v[0] for k, v in fields.items()},
+            **{k: v[1] for k, v in fields.items()},
+            **validators
+        })
+        
+        logger.info(f"Dynamic model created with {len(fields)} fields")
+        return model_class
+        
+    except Exception as e:
+        logger.error(f"Error creating dynamic model: {e}")
+        raise ModelGenerationError(f"Failed to create dynamic model: {str(e)}")
+
+def create_field_from_config(field_config: dict):
+    """Crée un champ Pydantic à partir de la configuration JSON Schema"""
+    # REFERENCE: python/frameworks/validation.mdc#FieldTypes
+    field_type = field_config.get("type", "string")
+    
+    # Type mapping
+    type_map = {
+        "string": str,
+        "integer": int,
+        "number": float,
+        "boolean": bool,
+        "array": list,
+        "object": dict
+    }
+    
+    python_type = type_map.get(field_type, str)
+    
+    # Create Field with constraints
+    constraints = {}
+    if "minimum" in field_config:
+        constraints["ge"] = field_config["minimum"]
+    if "maximum" in field_config:
+        constraints["le"] = field_config["maximum"]
+    if "minLength" in field_config:
+        constraints["min_length"] = field_config["minLength"]
+    if "maxLength" in field_config:
+        constraints["max_length"] = field_config["maxLength"]
+    if "pattern" in field_config:
+        constraints["regex"] = field_config["pattern"]
+    
+    return (python_type, Field(**constraints))
+```
+
+## Model Structure
+```python
+from pydantic import BaseModel, Field, validator, root_validator
+from typing import Optional, Dict, Any
+
+class FormModel(BaseModel):
+    """Base model for all forms"""
+    
+    class Config:
+        extra = "allow"  # Allow dynamic fields
+        validate_assignment = True
+        use_enum_values = True
+    
+    @root_validator
+    def validate_calculations(cls, values):
+        """Validate dynamic calculations"""
+        # Implementation for x-calculations
+        return values
+    
+    @validator('*', pre=True)
+    def validate_conditional_fields(cls, v, field):
+        """Validate conditional fields"""
+        # Implementation for x-conditional
+        return v
+```
+
+## Field Types
+```python
+# String fields
+email: str = Field(..., regex=r'^[\w\.-]+@[\w\.-]+\.\w+$')
+name: str = Field(..., min_length=2, max_length=100)
+
+# Numeric fields
+age: int = Field(..., ge=18, le=100)
+income: float = Field(..., ge=0)
+
+# Optional fields
+driver_license: Optional[str] = Field(None, min_length=5)
+
+# File fields
+document: Optional[bytes] = Field(None, max_length=10*1024*1024)  # 10MB max
+```
+
+## Validation Rules
+```python
+@validator('email')
+def validate_email(cls, v):
+    if not v or '@' not in v:
+        raise ValueError('Invalid email format')
+    return v.lower()
+
+@validator('age')
+def validate_age(cls, v, values):
+    if v < 18 and values.get('driver_license'):
+        raise ValueError('Driver license not allowed for minors')
+    return v
+
+@root_validator
+def validate_income_age(cls, values):
+    age = values.get('age')
+    income = values.get('income')
+    
+    if age and income and age < 25 and income > 100000:
+        raise ValueError('High income for age requires verification')
+    
+    return values
+```
+
+## Serialization
+```python
+# Custom serialization
+def dict(self, **kwargs):
+    data = super().dict(**kwargs)
+    # Remove sensitive fields
+    data.pop('password', None)
+    return data
+
+# JSON serialization
+def json(self, **kwargs):
+    return super().json(exclude={'sensitive_field'}, **kwargs)
+```

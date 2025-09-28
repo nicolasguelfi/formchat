@@ -1,0 +1,373 @@
+---
+title: "Database Models Rules"
+description: "Data models and relationships for the database"
+priority: 2
+category: "data"
+tags: ["database", "models", "sqlalchemy", "postgresql", "relationships"]
+globs: ["backend/models/**/*.py", "backend/**/database*.py", "**/*_model.py"]
+dependencies: ["universal/development/error-handling.mdc", "python/frameworks/pydantic.mdc"]
+referenced_by: ["python/libraries/redis.mdc", "python/frameworks/fastapi.mdc", "universal/security/compliance.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# Database Models Rules
+
+## Imports and References
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+- REFERENCE: universal/development/error-handling.mdc#LoggingPattern
+- REFERENCE: python/frameworks/pydantic.mdc#DynamicModelGeneration
+
+## Architecture de la base de données
+
+### **Technologies utilisées**
+- **PostgreSQL** : Base de données principale
+- **SQLAlchemy** : ORM et gestion des modèles
+- **Alembic** : Migrations de base de données
+- **Redis** : Cache et sessions (voir python/libraries/redis.mdc)
+
+### **Patterns de base de données**
+
+#### **Base Model Pattern**
+```python
+# Utilisation des patterns communs
+from .common_patterns import BaseError, logger
+from sqlalchemy import Column, Integer, DateTime, String
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.sql import func
+
+class DatabaseError(BaseError):
+    """Erreur de base de données"""
+    pass
+
+class BaseModel:
+    """Modèle de base avec colonnes communes"""
+    id = Column(Integer, primary_key=True, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    
+    def __repr__(self):
+        return f"<{self.__class__.__name__}(id={self.id})>"
+```
+
+#### **Audit Trail Pattern**
+```python
+class AuditableModel(BaseModel):
+    """Modèle avec traçabilité complète"""
+    created_by = Column(String, nullable=False)
+    updated_by = Column(String, nullable=True)
+    version = Column(Integer, default=1)
+    
+    def audit_log(self, action: str, user_id: str, details: dict = None):
+        """Log d'audit pour conformité RGPD"""
+        logger.info(f"Audit: {action} on {self.__class__.__name__} by {user_id}")
+        # Implementation audit trail
+```
+
+## Modèles principaux
+
+### **1. Utilisateurs et Authentification**
+
+#### **User Model**
+```python
+from sqlalchemy import Boolean, Text, ForeignKey
+from sqlalchemy.orm import relationship
+
+class User(BaseModel, AuditableModel):
+    """Modèle utilisateur"""
+    __tablename__ = "users"
+    
+    email = Column(String, unique=True, index=True, nullable=False)
+    username = Column(String, unique=True, index=True, nullable=False)
+    hashed_password = Column(String, nullable=False)
+    is_active = Column(Boolean, default=True)
+    is_verified = Column(Boolean, default=False)
+    preferred_language = Column(String, default="fr")
+    timezone = Column(String, default="Europe/Paris")
+    
+    # Relations
+    forms = relationship("Form", back_populates="owner")
+    submissions = relationship("FormSubmission", back_populates="user")
+    sessions = relationship("UserSession", back_populates="user")
+    
+    def __repr__(self):
+        return f"<User(email={self.email})>"
+```
+
+#### **UserSession Model**
+```python
+class UserSession(BaseModel):
+    """Session utilisateur pour tracking"""
+    __tablename__ = "user_sessions"
+    
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    session_token = Column(String, unique=True, index=True, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    ip_address = Column(String, nullable=True)
+    user_agent = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True)
+    
+    # Relations
+    user = relationship("User", back_populates="sessions")
+```
+
+### **2. Formulaires et Schémas**
+
+#### **Form Model**
+```python
+class Form(BaseModel, AuditableModel):
+    """Modèle de formulaire"""
+    __tablename__ = "forms"
+    
+    title = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+    schema_json = Column(Text, nullable=False)  # JSON Schema
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    is_active = Column(Boolean, default=True)
+    is_public = Column(Boolean, default=False)
+    language = Column(String, default="fr")
+    
+    # Configuration
+    max_submissions = Column(Integer, nullable=True)
+    allow_multiple_submissions = Column(Boolean, default=False)
+    requires_authentication = Column(Boolean, default=False)
+    
+    # Relations
+    owner = relationship("User", back_populates="forms")
+    submissions = relationship("FormSubmission", back_populates="form")
+    
+    def validate_schema(self) -> bool:
+        """Validation du schéma JSON"""
+        try:
+            import json
+            schema = json.loads(self.schema_json)
+            # Validation avec python/frameworks/pydantic.mdc
+            return True
+        except Exception as e:
+            logger.error(f"Schema validation failed: {e}")
+            return False
+```
+
+#### **FormSubmission Model**
+```python
+class FormSubmission(BaseModel, AuditableModel):
+    """Soumission de formulaire"""
+    __tablename__ = "form_submissions"
+    
+    form_id = Column(Integer, ForeignKey("forms.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    submission_data = Column(Text, nullable=False)  # JSON des réponses
+    status = Column(String, default="draft")  # draft, submitted, validated, processed
+    
+    # Métadonnées
+    ip_address = Column(String, nullable=True)
+    user_agent = Column(Text, nullable=True)
+    completion_time = Column(Integer, nullable=True)  # en secondes
+    
+    # Relations
+    form = relationship("Form", back_populates="submissions")
+    user = relationship("User", back_populates="submissions")
+    exports = relationship("FormExport", back_populates="submission")
+    
+    def get_answers(self) -> dict:
+        """Récupération des réponses"""
+        import json
+        return json.loads(self.submission_data)
+    
+    def set_answers(self, answers: dict):
+        """Sauvegarde des réponses"""
+        import json
+        self.submission_data = json.dumps(answers, ensure_ascii=False)
+```
+
+### **3. Exports et Intégrations**
+
+#### **FormExport Model**
+```python
+class FormExport(BaseModel):
+    """Export de formulaire"""
+    __tablename__ = "form_exports"
+    
+    submission_id = Column(Integer, ForeignKey("form_submissions.id"), nullable=False)
+    export_type = Column(String, nullable=False)  # pdf, excel, csv, json
+    file_path = Column(String, nullable=True)
+    google_sheet_id = Column(String, nullable=True)
+    google_drive_id = Column(String, nullable=True)
+    status = Column(String, default="pending")  # pending, processing, completed, failed
+    
+    # Relations
+    submission = relationship("FormSubmission", back_populates="exports")
+    
+    def get_download_url(self) -> str:
+        """URL de téléchargement"""
+        if self.file_path:
+            return f"/api/exports/download/{self.id}"
+        return None
+```
+
+### **4. Configuration et Cache**
+
+#### **SystemConfig Model**
+```python
+class SystemConfig(BaseModel):
+    """Configuration système"""
+    __tablename__ = "system_config"
+    
+    key = Column(String, unique=True, nullable=False)
+    value = Column(Text, nullable=False)
+    description = Column(Text, nullable=True)
+    is_encrypted = Column(Boolean, default=False)
+    
+    @classmethod
+    def get_config(cls, key: str, default=None):
+        """Récupération de configuration"""
+        config = session.query(cls).filter(cls.key == key).first()
+        if config:
+            return config.value
+        return default
+```
+
+#### **CacheEntry Model**
+```python
+class CacheEntry(BaseModel):
+    """Entrée de cache pour audit"""
+    __tablename__ = "cache_entries"
+    
+    cache_key = Column(String, unique=True, index=True, nullable=False)
+    cache_value = Column(Text, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    hit_count = Column(Integer, default=0)
+    
+    def is_expired(self) -> bool:
+        """Vérification d'expiration"""
+        return datetime.now() > self.expires_at
+```
+
+## Patterns de relations
+
+### **Relations Many-to-Many**
+```python
+# Table d'association pour les formulaires partagés
+form_collaborators = Table(
+    'form_collaborators',
+    Base.metadata,
+    Column('form_id', Integer, ForeignKey('forms.id')),
+    Column('user_id', Integer, ForeignKey('users.id')),
+    Column('permission', String, default='read'),  # read, write, admin
+    Column('created_at', DateTime, server_default=func.now())
+)
+
+class Form(BaseModel):
+    # ... autres colonnes ...
+    collaborators = relationship(
+        "User", 
+        secondary=form_collaborators, 
+        back_populates="collaborated_forms"
+    )
+```
+
+### **Relations Hiérarchiques**
+```python
+class FormCategory(BaseModel):
+    """Catégorie de formulaire"""
+    __tablename__ = "form_categories"
+    
+    name = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+    parent_id = Column(Integer, ForeignKey("form_categories.id"), nullable=True)
+    
+    # Relations hiérarchiques
+    parent = relationship("FormCategory", remote_side=[id])
+    children = relationship("FormCategory", back_populates="parent")
+    forms = relationship("Form", back_populates="category")
+```
+
+## Patterns de performance
+
+### **Indexation optimisée**
+```python
+class FormSubmission(BaseModel):
+    # ... colonnes ...
+    
+    __table_args__ = (
+        Index('idx_form_submissions_form_status', 'form_id', 'status'),
+        Index('idx_form_submissions_user_created', 'user_id', 'created_at'),
+        Index('idx_form_submissions_created_at', 'created_at'),
+    )
+```
+
+### **Partitioning pour les grandes tables**
+```python
+class FormSubmissionLog(BaseModel):
+    """Log des soumissions pour audit"""
+    __tablename__ = "form_submission_logs"
+    __table_args__ = {
+        'postgresql_partition_by': 'RANGE (created_at)'
+    }
+    
+    # Colonnes de log
+    submission_id = Column(Integer, nullable=False)
+    action = Column(String, nullable=False)  # created, updated, deleted
+    changes = Column(Text, nullable=True)  # JSON des changements
+```
+
+## Patterns de sécurité
+
+### **Chiffrement des données sensibles**
+```python
+from cryptography.fernet import Fernet
+
+class EncryptedField:
+    """Champ chiffré pour données sensibles"""
+    
+    def __init__(self, key: bytes):
+        self.cipher = Fernet(key)
+    
+    def encrypt_value(self, value: str) -> str:
+        """Chiffrement d'une valeur"""
+        encrypted = self.cipher.encrypt(value.encode())
+        return base64.b64encode(encrypted).decode()
+    
+    def decrypt_value(self, encrypted_value: str) -> str:
+        """Déchiffrement d'une valeur"""
+        decoded = base64.b64decode(encrypted_value.encode())
+        decrypted = self.cipher.decrypt(decoded)
+        return decrypted.decode()
+
+class User(BaseModel):
+    # ... autres colonnes ...
+    
+    def set_encrypted_field(self, field_name: str, value: str):
+        """Définition d'un champ chiffré"""
+        encrypted = EncryptedField(os.getenv('ENCRYPTION_KEY'))
+        setattr(self, f"{field_name}_encrypted", encrypted.encrypt_value(value))
+```
+
+## Patterns de migration
+
+### **Migration avec validation**
+```python
+def upgrade_form_submissions():
+    """Migration avec validation des données"""
+    from alembic import op
+    import sqlalchemy as sa
+    
+    # Ajout de colonne avec validation
+    op.add_column('form_submissions', 
+                  sa.Column('validation_status', sa.String(50), nullable=True))
+    
+    # Mise à jour des données existantes
+    connection = op.get_bind()
+    connection.execute(
+        "UPDATE form_submissions SET validation_status = 'pending' WHERE validation_status IS NULL"
+    )
+    
+    # Validation des contraintes
+    op.create_check_constraint(
+        'ck_form_submissions_validation_status',
+        'form_submissions',
+        "validation_status IN ('pending', 'valid', 'invalid')"
+    )
+```
+
+Ces modèles de base de données fournissent une fondation solide pour le système FormChat avec une attention particulière à la performance, la sécurité et la conformité RGPD.

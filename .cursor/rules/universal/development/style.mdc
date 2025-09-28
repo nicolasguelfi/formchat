@@ -1,0 +1,158 @@
+# Code Style and Standards
+
+## Python Standards
+- Use Python 3.11+ with type hints for all functions
+- Follow PEP 8 style guidelines
+- Use `uv` for all package management and virtual environment
+- Prefer async/await for I/O operations
+- Use Pydantic models for all data validation and serialization
+- Implement proper error handling with custom exceptions
+
+## Code Quality Rules
+- Maximum function length: 50 lines
+- Maximum class length: 200 lines
+- Use meaningful variable and function names
+- Add type hints for all function parameters and return values
+- Use docstrings for all public functions and classes
+- Implement proper logging instead of print statements
+- Use constants for magic numbers and strings
+- Avoid deep nesting (maximum 3 levels)
+
+## Naming Conventions
+
+### **Code Elements**
+- Use snake_case for variables and functions
+- Use PascalCase for classes
+- Use UPPER_CASE for constants
+- Use descriptive names that explain purpose
+- Avoid abbreviations unless they are widely understood
+
+### **File Naming Convention**
+
+#### **General Principle**
+Files should follow hierarchical naming with abstraction levels from **most abstract to most concrete**, but the **specific hierarchy depends on the project architecture and evolves during development**.
+
+#### **Structure**: `category.concept.specific.ext`
+- **Category**: Main domain or functional area
+- **Concept**: Primary concept or functionality  
+- **Specific**: Specific implementation or specialization
+- **Extension**: File type (.py, .mdc, .md, etc.)
+
+#### **Context-Specific Hierarchies**
+
+##### **For Cursor Rules Files (.mdc)**
+```
+core (most abstract)
+├── core.patterns.mdc
+├── core.project.mdc
+├── core.style.mdc
+└── core.structure.mdc
+
+config
+├── config.schema.mdc
+└── config.models.mdc
+
+architecture
+├── architecture.agents.mdc
+└── architecture.api.mdc
+
+data
+├── data.cache.mdc
+└── data.performance.mdc
+
+security
+└── security.rgpd.mdc
+
+features
+└── features.language.mdc
+
+devops
+├── devops.deploy.mdc
+├── devops.test.mdc
+└── devops.docs.mdc
+
+tools (most concrete)
+├── tools.mcp.mdc
+├── tools.terminal.mdc
+└── tools.agent
+    ├── tools.agent.test.mdc
+    ├── tools.agent.security.mdc
+    ├── tools.agent.quality.mdc
+    ├── tools.agent.docs.mdc
+    └── tools.agent.impact.mdc
+```
+
+##### **For Project Source Code (.py)**
+The hierarchy will be **defined during development** based on:
+- **Domain architecture** (business logic, data access, presentation)
+- **Technical layers** (controllers, services, repositories, models)
+- **Feature organization** (modules, packages, components)
+- **Dependencies and coupling** (high-level to low-level abstractions)
+
+#### **Evolution Rules**
+- **Start with basic categories** and refine during development
+- **Adapt hierarchy** based on emerging architecture patterns
+- **Reorganize files** when abstraction levels become clearer
+- **Document hierarchy decisions** in project documentation
+
+#### **General Rules**
+- **Use lowercase** with underscore separators
+- **Follow abstraction hierarchy**: general → specific
+- **Group by domain**: related files share the same category prefix
+- **Avoid nesting beyond 3 levels**: category.concept.specific.max
+- **Be descriptive**: names should clearly indicate content and purpose
+- **Consistent terminology**: use same terms across similar files
+- **Context-aware**: hierarchy may differ between file types and projects
+
+#### **Examples**
+```bash
+# Cursor Rules (current project)
+core.patterns.mdc          # Most abstract: core patterns
+tools.agent.test.mdc       # Most concrete: specific test agent
+
+# Project Code (to be defined during development)
+# Example possible hierarchies:
+api.endpoints.user.mdc     # API layer → endpoints → user-specific
+services.validation.form.mdc # Services → validation → form-specific
+models.user.profile.mdc    # Models → user → profile-specific
+
+# Bad naming (avoid)
+patterns.mdc               # Missing category
+test-agent-monitor.mdc     # No hierarchy
+agent_test_monitor.mdc     # Wrong order (specific before general)
+```
+
+## Import Organization
+```python
+# Standard library imports
+import os
+import json
+from typing import Dict, List, Optional
+
+# Third-party imports
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from langchain import LLMChain
+
+# Local imports
+from .models import UserForm
+from .services import ValidationService
+```
+
+## Error Handling
+```python
+# Use custom exceptions
+class FormValidationError(Exception):
+    """Raised when form validation fails"""
+    pass
+
+# Proper error handling
+try:
+    result = await process_form(data)
+except ValidationError as e:
+    logger.error(f"Validation failed: {e}")
+    raise FormValidationError(f"Invalid form data: {e}")
+except Exception as e:
+    logger.error(f"Unexpected error: {e}")
+    raise HTTPException(status_code=500, detail="Internal server error")
+```

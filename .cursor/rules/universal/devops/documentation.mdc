@@ -1,0 +1,562 @@
+# Documentation Rules
+
+## API Documentation
+```python
+from fastapi import FastAPI, HTTPException, Depends
+from pydantic import BaseModel, Field
+from typing import List, Optional
+
+app = FastAPI(
+    title="FormChat API",
+    description="Dynamic form chatbot API with LangGraph and ChatLit",
+    version="1.0.0",
+    docs_url="/docs",
+    redoc_url="/redoc"
+)
+
+class ChatRequest(BaseModel):
+    """Request model for chat endpoint"""
+    message: str = Field(..., min_length=1, max_length=1000, description="User message")
+    session_id: str = Field(..., min_length=1, description="Session identifier")
+    form_id: str = Field(..., min_length=1, description="Form identifier")
+    language: str = Field(default="fr", regex=r'^[a-z]{2}$', description="Language code")
+
+class ChatResponse(BaseModel):
+    """Response model for chat endpoint"""
+    success: bool = Field(..., description="Request success status")
+    data: Optional[dict] = Field(None, description="Response data")
+    error: Optional[str] = Field(None, description="Error message if any")
+    next_field: Optional[str] = Field(None, description="Next field to fill")
+    validation_errors: Optional[List[str]] = Field(None, description="Validation errors")
+
+@app.post(
+    "/chat",
+    response_model=ChatResponse,
+    summary="Send message to chatbot",
+    description="Send a message to the chatbot and get a response",
+    tags=["Chat"]
+)
+async def send_message(
+    request: ChatRequest,
+    current_user: User = Depends(get_current_user)
+) -> ChatResponse:
+    """
+    Send a message to the chatbot.
+    
+    - **message**: User message (1-1000 characters)
+    - **session_id**: Session identifier
+    - **form_id**: Form identifier
+    - **language**: Language code (fr, en, es)
+    
+    Returns a response with the chatbot's reply and next steps.
+    """
+    try:
+        result = await process_chat_request(request)
+        return ChatResponse(success=True, data=result)
+    except ValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Chat error: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+```
+
+## Code Documentation
+```python
+class FormOrchestrator:
+    """
+    Orchestrates form filling conversation flow.
+    
+    This class manages the conversation between the user and the chatbot,
+    handling field validation, conditional logic, and form completion.
+    
+    Attributes:
+        schema (dict): Form schema configuration
+        validator (FieldValidator): Field validation service
+        calculator (CalculationEngine): Dynamic calculation engine
+        state_manager (StateManager): Conversation state management
+    
+    Example:
+        >>> orchestrator = FormOrchestrator(schema)
+        >>> result = await orchestrator.process_message("test@example.com", state)
+        >>> print(result.next_field)
+        age
+    """
+    
+    def __init__(self, schema: dict):
+        """
+        Initialize the form orchestrator.
+        
+        Args:
+            schema (dict): JSON Schema configuration for the form
+                Must include properties, required fields, and extensions
+        
+        Raises:
+            InvalidSchemaError: If schema validation fails
+        """
+        self.schema = schema
+        self.validator = FieldValidator(schema)
+        self.calculator = CalculationEngine(schema)
+        self.state_manager = StateManager()
+    
+    async def process_message(self, message: str, state: dict) -> dict:
+        """
+        Process a user message and return updated state.
+        
+        This method handles the main conversation flow:
+        1. Validates the current field
+        2. Updates form data
+        3. Determines next field
+        4. Generates response
+        
+        Args:
+            message (str): User input message
+            state (dict): Current conversation state
+                - current_field: Currently active field
+                - completed_fields: List of completed fields
+                - form_data: Collected form data
+                - conversation_history: Chat history
+        
+        Returns:
+            dict: Updated conversation state with:
+                - current_field: Next field to fill
+                - completed_fields: Updated list
+                - form_data: Updated form data
+                - response: Chatbot response
+                - validation_errors: Any validation errors
+        
+        Raises:
+            ValidationError: If field validation fails
+            CalculationError: If dynamic calculation fails
+            StateError: If state management fails
+        
+        Example:
+            >>> state = {
+            ...     "current_field": "email",
+            ...     "completed_fields": [],
+            ...     "form_data": {},
+            ...     "conversation_history": []
+            ... }
+            >>> result = await orchestrator.process_message("test@example.com", state)
+            >>> assert result["current_field"] == "age"
+            >>> assert "email" in result["completed_fields"]
+        """
+        try:
+            # Validate current field
+            validation_result = await self.validator.validate_field(
+                state["current_field"], 
+                message, 
+                state["form_data"]
+            )
+            
+            if not validation_result.is_valid:
+                return {
+                    **state,
+                    "validation_errors": validation_result.errors,
+                    "response": f"Erreur de validation: {', '.join(validation_result.errors)}"
+                }
+            
+            # Update form data
+            updated_data = {
+                **state["form_data"],
+                state["current_field"]: validation_result.value
+            }
+            
+            # Execute calculations
+            calculated_data = await self.calculator.execute_calculations(updated_data)
+            
+            # Determine next field
+            next_field = self._get_next_field(calculated_data, state["completed_fields"])
+            
+            # Generate response
+            response = await self._generate_response(next_field, calculated_data)
+            
+            return {
+                **state,
+                "current_field": next_field,
+                "completed_fields": state["completed_fields"] + [state["current_field"]],
+                "form_data": calculated_data,
+                "response": response,
+                "validation_errors": []
+            }
+            
+        except Exception as e:
+            logger.error(f"Error processing message: {e}")
+            raise
+    
+    def _get_next_field(self, form_data: dict, completed_fields: list) -> Optional[str]:
+        """
+        Determine the next field to fill based on form data and completion status.
+        
+        Args:
+            form_data (dict): Current form data
+            completed_fields (list): List of completed fields
+        
+        Returns:
+            Optional[str]: Next field ID or None if form is complete
+        """
+        # Implementation details...
+        pass
+    
+    async def _generate_response(self, next_field: str, form_data: dict) -> str:
+        """
+        Generate chatbot response for the next field.
+        
+        Args:
+            next_field (str): Next field to fill
+            form_data (dict): Current form data
+        
+        Returns:
+            str: Generated response message
+        """
+        # Implementation details...
+        pass
+```
+
+## User Documentation
+```markdown
+# FormChat User Guide
+
+## Introduction
+FormChat is an intelligent chatbot that guides you through filling out forms. It can handle complex forms with conditional logic, calculations, and file uploads.
+
+## Getting Started
+
+### 1. Accessing a Form
+- Open the form URL provided to you
+- The chatbot will greet you and explain the form
+- You can switch languages using the language selector
+
+### 2. Filling Out the Form
+- Answer questions one at a time
+- The chatbot will validate your input in real-time
+- You can go back to previous questions if needed
+- Some fields may appear or disappear based on your answers
+
+### 3. File Uploads
+- Click the upload button when prompted
+- Supported formats: PDF, images, documents
+- Maximum file size: 10MB
+- Files are encrypted and stored securely
+
+### 4. Form Submission
+- Review your answers before submitting
+- Click "Submit" to complete the form
+- You'll receive a confirmation message
+- Your data is automatically exported to Google Sheets
+
+## Features
+
+### Smart Validation
+- Real-time validation of your input
+- Helpful error messages and suggestions
+- Automatic format correction when possible
+
+### Dynamic Calculations
+- Some fields are calculated automatically
+- Calculations update as you type
+- Examples: tax amounts, totals, percentages
+
+### Conditional Logic
+- Fields appear based on your previous answers
+- Example: Driver license field only shows if you're 18+
+- Complex conditions are handled automatically
+
+### Multi-language Support
+- Available in French, English, Spanish
+- Automatic language detection
+- Consistent terminology across languages
+
+## Troubleshooting
+
+### Common Issues
+
+**Q: The chatbot doesn't understand my answer**
+A: Try rephrasing your answer or use the suggested format. The chatbot is designed to be flexible but works best with clear, direct answers.
+
+**Q: I can't upload my file**
+A: Check that your file is under 10MB and in a supported format (PDF, images, documents). Try compressing images if they're too large.
+
+**Q: The form seems stuck**
+A: Refresh the page and start over. Your progress is saved automatically, so you won't lose your work.
+
+**Q: I want to change a previous answer**
+A: Use the "Previous" button or tell the chatbot you want to go back. You can modify any previous answer.
+
+### Getting Help
+- Contact support at support@formchat.com
+- Include your session ID for faster assistance
+- Screenshots help us understand the issue
+
+## Privacy and Security
+- All data is encrypted in transit and at rest
+- Files are stored securely with encryption
+- You can request data deletion at any time
+- We comply with GDPR and other privacy regulations
+```
+
+## Developer Documentation
+```markdown
+# FormChat Developer Guide
+
+## Architecture Overview
+FormChat uses a microservices architecture with the following components:
+- **Backend**: FastAPI + LangGraph + LangChain
+- **Frontend**: ChatLit + Streamlit
+- **Database**: PostgreSQL + Redis
+- **Deployment**: Railway + Docker
+
+## Getting Started
+
+### Prerequisites
+- Python 3.11+
+- Node.js 18+
+- Docker
+- Railway CLI
+
+### Installation
+```bash
+# Clone repository
+git clone https://github.com/your-org/formchat.git
+cd formchat
+
+# Setup Python environment
+uv venv
+source .venv/bin/activate
+uv pip install -r requirements.txt
+
+# Setup environment variables
+cp .env.example .env
+# Edit .env with your configuration
+
+# Run database migrations
+alembic upgrade head
+
+# Start development server
+uvicorn main:app --reload
+```
+
+### Project Structure
+```
+formchat/
+├── backend/                 # Backend API and services
+│   ├── agents/             # LangGraph agents
+│   ├── config/             # Configuration management
+│   ├── models/             # Data models
+│   ├── services/           # Business logic
+│   └── api/                # API endpoints
+├── frontend/               # ChatLit frontend
+├── config/                 # Configuration files
+├── tests/                  # Test suite
+└── deployment/             # Deployment configs
+```
+
+## Configuration
+
+### JSON Schema Extensions
+FormChat extends JSON Schema with custom extensions:
+
+```json
+{
+  "x-calculations": {
+    "tax_amount": {
+      "formula": "income * 0.2 + (children * 1000)",
+      "description": "Tax calculation"
+    }
+  },
+  "x-conditional": {
+    "driver_license": {
+      "condition": "age >= 18",
+      "action": "show"
+    }
+  },
+  "x-validation": {
+    "custom": [
+      {
+        "condition": "income > 100000 AND age < 25",
+        "message": "Verification required"
+      }
+    ]
+  }
+}
+```
+
+### Environment Variables
+```bash
+# Database
+DATABASE_URL=postgresql://user:password@host:port/database
+REDIS_URL=redis://host:port/0
+
+# Security
+ENCRYPTION_KEY=your-encryption-key
+SECRET_KEY=your-secret-key
+
+# Google APIs
+GOOGLE_CREDENTIALS=path/to/credentials.json
+
+# Deployment
+ENVIRONMENT=production
+LOG_LEVEL=INFO
+```
+
+## API Reference
+
+### Authentication
+All API endpoints require authentication using JWT tokens:
+
+```bash
+curl -H "Authorization: Bearer YOUR_TOKEN" \
+     https://api.formchat.com/chat
+```
+
+### Endpoints
+
+#### POST /chat
+Send a message to the chatbot.
+
+**Request:**
+```json
+{
+  "message": "test@example.com",
+  "session_id": "session-123",
+  "form_id": "registration",
+  "language": "fr"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "response": "Merci! Quel est votre âge?",
+    "next_field": "age"
+  },
+  "next_field": "age",
+  "validation_errors": []
+}
+```
+
+#### GET /forms/{form_id}
+Get form schema configuration.
+
+**Response:**
+```json
+{
+  "id": "registration",
+  "title": "Formulaire d'inscription",
+  "properties": {
+    "email": {
+      "type": "string",
+      "format": "email",
+      "title": "Adresse email"
+    }
+  },
+  "required": ["email"]
+}
+```
+
+## Development
+
+### Adding New Fields
+1. Update the JSON Schema in `config/forms/`
+2. Add validation rules in `backend/services/validation_service.py`
+3. Update the frontend components if needed
+4. Add tests for the new field
+
+### Creating New Agents
+1. Create agent class in `backend/agents/`
+2. Implement the required methods
+3. Register the agent in the orchestrator
+4. Add tests and documentation
+
+### Testing
+```bash
+# Run all tests
+pytest
+
+# Run specific test category
+pytest -m unit
+pytest -m integration
+pytest -m performance
+
+# Run with coverage
+pytest --cov=backend --cov-report=html
+```
+
+### Deployment
+```bash
+# Deploy to Railway
+railway login
+railway link
+railway up
+
+# Check deployment status
+railway status
+railway logs
+```
+
+## Contributing
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Add tests
+5. Submit a pull request
+
+## Support
+- Documentation: https://docs.formchat.com
+- Issues: https://github.com/your-org/formchat/issues
+- Email: dev@formchat.com
+```
+
+## Code Comments
+```python
+def calculate_tax(income: float, children: int, deductions: float = 0) -> float:
+    """
+    Calculate tax amount based on income and dependents.
+    
+    This function implements the French tax calculation formula:
+    - Base tax rate: 20% of income
+    - Child deduction: 1000€ per child
+    - Additional deductions can be applied
+    
+    Args:
+        income (float): Annual income in euros
+        children (int): Number of dependent children
+        deductions (float): Additional deductions (default: 0)
+    
+    Returns:
+        float: Calculated tax amount in euros
+    
+    Raises:
+        ValueError: If income is negative or children count is invalid
+    
+    Example:
+        >>> calculate_tax(50000, 2, 1000)
+        8900.0
+        >>> calculate_tax(30000, 0)
+        6000.0
+    
+    Note:
+        This calculation is simplified and may not reflect actual tax laws.
+        Always consult with a tax professional for accurate calculations.
+    """
+    if income < 0:
+        raise ValueError("Income cannot be negative")
+    
+    if children < 0:
+        raise ValueError("Children count cannot be negative")
+    
+    # Base tax calculation
+    base_tax = income * 0.2
+    
+    # Child deductions
+    child_deductions = children * 1000
+    
+    # Apply deductions
+    total_deductions = child_deductions + deductions
+    
+    # Calculate final tax (minimum 0)
+    final_tax = max(0, base_tax - total_deductions)
+    
+    return final_tax
+```

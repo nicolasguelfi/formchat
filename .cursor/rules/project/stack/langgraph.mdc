@@ -1,0 +1,168 @@
+---
+title: "LangGraph Agents Rules"
+description: "Structure et implémentation des agents LangGraph pour le chatbot"
+priority: 2
+category: "architecture"
+tags: ["langgraph", "agents", "chatbot", "conversation"]
+globs: ["backend/agents/**/*.py", "backend/**/agent*.py"]
+dependencies: ["universal/development/error-handling.mdc", "python/frameworks/pydantic.mdc", "python/frameworks/validation.mdc"]
+referenced_by: ["python/frameworks/fastapi.mdc", "universal/devops/testing.mdc", "project/stack/lobechat.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# LangGraph Agents Rules
+
+## Imports et Références
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+- REFERENCE: universal/development/error-handling.mdc#LoggingPattern
+- REFERENCE: universal/development/error-handling.mdc#AsyncPattern
+- REFERENCE: python/frameworks/pydantic.mdc#DynamicModelGeneration
+- REFERENCE: python/frameworks/validation.mdc#SchemaValidation
+
+## Agent Structure
+Create specialized agents for different tasks:
+
+```python
+# Utilisation des patterns universels et Python
+from universal.development.error_handling import BaseError, ValidationError, handle_errors, logger, AsyncManager
+from python.frameworks.pydantic import create_dynamic_model
+from python.frameworks.validation import validate_schema
+
+class AgentError(BaseError):
+    """Erreur spécifique aux agents"""
+    pass
+
+class FormAgent:
+    def __init__(self, schema: dict):
+        self.schema = validate_schema(schema)  # REFERENCE: python/frameworks/validation.mdc
+        self.validator = create_dynamic_model(schema)  # REFERENCE: python/frameworks/pydantic.mdc
+        self.graph = self._build_graph()
+        logger.info(f"FormAgent initialized with schema: {schema.get('title', 'Unknown')}")
+    
+    def _build_graph(self) -> StateGraph:
+        # Build agent workflow
+        pass
+    
+    @handle_errors  # REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+    @AsyncManager.timeout_after(30)  # REFERENCE: universal/development/error-handling.mdc#AsyncPattern
+    async def process_message(self, message: str, state: dict) -> dict:
+        logger.info(f"Processing message: {message[:50]}...")
+        # Process user message and return new state
+        pass
+```
+
+## Agent Types
+- **Orchestrator Agent**: Manages conversation flow
+- **Validator Agent**: Real-time validation with Pydantic
+- **Calculator Agent**: Executes dynamic calculations
+- **File Processor Agent**: Handles file uploads and processing
+- **Export Agent**: Manages Google Sheets/Drive integration
+
+## State Management
+```python
+from typing import TypedDict, List, Optional
+
+class AgentState(TypedDict):
+    current_field: str
+    completed_fields: List[str]
+    form_data: dict
+    conversation_history: List[dict]
+    validation_errors: List[str]
+    next_actions: List[str]
+```
+
+## Agent Implementation
+```python
+class ValidationAgent:
+    def __init__(self, schema: dict):
+        self.schema = schema
+        self.validator = PydanticValidator(schema)
+    
+    async def validate_field(self, field_name: str, value: Any, state: AgentState) -> dict:
+        try:
+            # Validate field
+            validated_value = self.validator.validate_field(field_name, value)
+            
+            # Update state
+            state["form_data"][field_name] = validated_value
+            state["completed_fields"].append(field_name)
+            
+            return {
+                "success": True,
+                "value": validated_value,
+                "next_field": self._get_next_field(state)
+            }
+        except ValidationError as e:
+            return {
+                "success": False,
+                "error": str(e),
+                "suggestions": self._get_suggestions(field_name, value)
+            }
+```
+
+## Error Handling
+```python
+class AgentError(Exception):
+    """Base exception for agent errors"""
+    pass
+
+class ValidationError(AgentError):
+    """Raised when validation fails"""
+    pass
+
+class CalculationError(AgentError):
+    """Raised when calculation fails"""
+    pass
+
+# Error handling in agents
+try:
+    result = await self.process_field(field_name, value)
+except ValidationError as e:
+    logger.error(f"Validation failed: {e}")
+    return {"error": str(e), "retry": True}
+except Exception as e:
+    logger.error(f"Unexpected error: {e}")
+    return {"error": "Internal error", "retry": False}
+```
+
+## Redis Integration
+```python
+import redis
+import json
+
+class AgentStateManager:
+    def __init__(self, redis_client: redis.Redis):
+        self.redis = redis_client
+    
+    async def save_state(self, session_id: str, state: AgentState):
+        """Save agent state to Redis"""
+        key = f"agent_state:{session_id}"
+        self.redis.setex(key, 1800, json.dumps(state))  # 30 min TTL
+    
+    async def load_state(self, session_id: str) -> Optional[AgentState]:
+        """Load agent state from Redis"""
+        key = f"agent_state:{session_id}"
+        data = self.redis.get(key)
+        return json.loads(data) if data else None
+```
+
+## Agent Communication
+```python
+class AgentOrchestrator:
+    def __init__(self):
+        self.agents = {
+            'validator': ValidationAgent(),
+            'calculator': CalculatorAgent(),
+            'file_processor': FileProcessorAgent(),
+            'export': ExportAgent()
+        }
+    
+    async def route_message(self, message: str, state: AgentState) -> dict:
+        """Route message to appropriate agent"""
+        if self._is_validation_message(message):
+            return await self.agents['validator'].process(message, state)
+        elif self._is_calculation_message(message):
+            return await self.agents['calculator'].process(message, state)
+        # ... other routing logic
+```

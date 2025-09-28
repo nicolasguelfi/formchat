@@ -1,0 +1,310 @@
+---
+title: "FormChat Project Rules"
+description: "Règles spécifiques au projet FormChat"
+priority: 3
+category: "project"
+tags: ["formchat", "chatbot", "forms", "langgraph", "chatlit"]
+globs: ["**/*.py", "**/*.js", "**/*.ts", "**/*.json"]
+dependencies: ["universal/README.mdc", "python/README.mdc"]
+referenced_by: []
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# FormChat Project Rules
+
+## Vue d'ensemble
+Ces règles sont spécifiques au projet **FormChat** - un chatbot de formulaires dynamiques utilisant LangGraph + LangChain pour le backend, ChatLit pour le frontend, et Railway pour le déploiement.
+
+## 🎯 Contexte du Projet
+
+### **Mission**
+Créer un chatbot intelligent qui guide les utilisateurs dans le remplissage de formulaires complexes avec :
+- Logique conditionnelle dynamique
+- Calculs en temps réel
+- Validation instantanée
+- Support multilingue
+- Intégration Google Sheets/Drive
+- Conformité RGPD
+
+### **Stack Technique**
+- **Backend** : LangGraph, LangChain, FastAPI, Pydantic, SQLAlchemy, Redis
+- **Frontend** : ChatLit, Streamlit
+- **Base de données** : PostgreSQL + Redis
+- **Déploiement** : Railway, Docker
+- **Configuration** : JSON Schema avec extensions personnalisées
+
+### **Exigences**
+- Support 3000 utilisateurs simultanés
+- Temps de réponse API < 200ms
+- Disponibilité 99.9%
+- Temps de chargement initial < 1s
+- Conformité RGPD complète
+
+## 🏗️ Structure des Règles Projet
+
+### **stack/** - Stack Technique Spécifique
+- `langgraph.mdc` - Architecture et implémentation des agents LangGraph
+- `chatlit.mdc` - Composants ChatLit et interface utilisateur
+- `railway.mdc` - Configuration et déploiement Railway
+- `docker.mdc` - Configuration Docker et conteneurisation
+
+### **features/** - Fonctionnalités Métier
+- `i18n.mdc` - Support multilingue et internationalisation
+- `forms.mdc` - Gestion des formulaires dynamiques
+- `calculations.mdc` - Moteur de calculs dynamiques
+- `validation.mdc` - Validation en temps réel
+- `file-processing.mdc` - Traitement des fichiers uploadés
+
+### **data/** - Données et Modèles
+- `database.mdc` - Modèles de données et relations
+- `schemas.mdc` - Schémas JSON avec extensions
+- `migrations.mdc` - Migrations de base de données
+
+### **api/** - API et Endpoints
+- `authentication.mdc` - Authentification et autorisation
+- `endpoints.mdc` - Endpoints spécifiques au projet
+- `middleware.mdc` - Middleware personnalisé
+
+### **tools/** - Outils Projet
+- `agents/**` - Agents spécialisés (docs, quality, security, test, impact)
+- `mcp.mdc` - Intégration MCP pour la documentation
+- `scripts.mdc` - Scripts de maintenance et migration
+
+## 🎯 Objectifs des Règles Projet
+
+### **1. Logique Métier**
+- Gestion des formulaires dynamiques
+- Logique conditionnelle complexe
+- Calculs en temps réel
+- Validation contextuelle
+
+### **2. Expérience Utilisateur**
+- Interface ChatLit intuitive
+- Support multilingue
+- Validation en temps réel
+- Feedback immédiat
+
+### **3. Performance et Scalabilité**
+- Support 3000 utilisateurs simultanés
+- Cache Redis optimisé
+- Base de données performante
+- Monitoring proactif
+
+### **4. Sécurité et Conformité**
+- Authentification robuste
+- Chiffrement des données
+- Conformité RGPD
+- Audit des accès
+
+## 🔗 Relations avec les Autres Niveaux
+
+### **Universal + Python → Project**
+Utilisation des patterns universels et Python pour implémenter la logique métier :
+```python
+# Universal: Gestion d'erreurs
+from universal.development.error_handling import BaseError, handle_errors
+
+# Python: Framework FastAPI
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+# Project: Logique métier spécifique
+class FormChatError(BaseError):
+    """Erreur spécifique au projet FormChat"""
+    pass
+
+class ChatRequest(BaseModel):
+    message: str
+    session_id: str
+    form_id: str
+    language: str = "fr"
+
+@app.post("/chat")
+@handle_errors
+async def chat_endpoint(request: ChatRequest):
+    # Logique spécifique au chatbot de formulaires
+    pass
+```
+
+## 📋 Patterns Spécifiques au Projet
+
+### **1. Agents LangGraph**
+```python
+from langgraph import StateGraph
+from typing import TypedDict, List, Optional
+
+class FormAgentState(TypedDict):
+    current_field: str
+    completed_fields: List[str]
+    form_data: dict
+    conversation_history: List[dict]
+    validation_errors: List[str]
+    next_actions: List[str]
+
+class FormOrchestrator:
+    def __init__(self, schema: dict):
+        self.schema = schema
+        self.graph = self._build_graph()
+    
+    def _build_graph(self) -> StateGraph:
+        """Construction du graphe d'agents"""
+        graph = StateGraph(FormAgentState)
+        
+        # Ajout des nœuds
+        graph.add_node("validator", self.validate_field)
+        graph.add_node("calculator", self.calculate_field)
+        graph.add_node("file_processor", self.process_file)
+        graph.add_node("export", self.export_data)
+        
+        # Ajout des transitions
+        graph.add_edge("validator", "calculator")
+        graph.add_edge("calculator", "file_processor")
+        graph.add_edge("file_processor", "export")
+        
+        return graph.compile()
+```
+
+### **2. Validation Dynamique**
+```python
+class DynamicValidator:
+    def __init__(self, schema: dict):
+        self.schema = schema
+        self.validators = self._build_validators()
+    
+    def validate_field(self, field_name: str, value: Any, context: dict) -> ValidationResult:
+        """Validation d'un champ avec contexte"""
+        result = ValidationResult(is_valid=True, value=value)
+        
+        # Validation de base
+        base_result = self._validate_base(field_name, value)
+        if not base_result:
+            result.add_error(f"Base validation failed for {field_name}")
+            return result
+        
+        # Validation conditionnelle
+        if "x-conditional" in self.schema["properties"][field_name]:
+            conditional_result = self._validate_conditional(
+                field_name, value, context
+            )
+            if not conditional_result:
+                result.add_error(f"Conditional validation failed for {field_name}")
+        
+        # Validation personnalisée
+        if "x-validation" in self.schema["properties"][field_name]:
+            custom_result = self._validate_custom(
+                field_name, value, context
+            )
+            if not custom_result:
+                result.add_error(f"Custom validation failed for {field_name}")
+        
+        return result
+```
+
+### **3. Calculs Dynamiques**
+```python
+class CalculationEngine:
+    def __init__(self, schema: dict):
+        self.schema = schema
+        self.calculators = self._build_calculators()
+    
+    def calculate_field(self, field_name: str, form_data: dict) -> Any:
+        """Calcul d'un champ dynamique"""
+        field_config = self.schema["properties"][field_name]
+        
+        if "x-calculation" not in field_config:
+            return form_data.get(field_name)
+        
+        calculation = field_config["x-calculation"]
+        return self._execute_calculation(calculation, form_data)
+    
+    def _execute_calculation(self, calculation: str, form_data: dict) -> Any:
+        """Exécution sécurisée d'un calcul"""
+        try:
+            # Évaluation sécurisée de l'expression
+            safe_globals = {
+                "sum": sum,
+                "len": len,
+                "min": min,
+                "max": max,
+                "abs": abs,
+                "round": round
+            }
+            
+            return eval(calculation, {"__builtins__": {}}, {
+                **safe_globals,
+                **form_data
+            })
+        except Exception as e:
+            logger.error(f"Calculation error: {e}")
+            raise FormChatError(f"Calculation failed: {str(e)}")
+```
+
+### **4. Interface ChatLit**
+```python
+import chatlit as cl
+
+class FormChatInterface:
+    def __init__(self, form_schema: dict):
+        self.schema = form_schema
+        self.setup_interface()
+    
+    def setup_interface(self):
+        """Configuration de l'interface ChatLit"""
+        cl.set_page_config(
+            page_title="FormChat",
+            page_icon="📝",
+            layout="wide"
+        )
+        
+        # Sidebar avec informations du formulaire
+        with cl.sidebar:
+            cl.title("FormChat")
+            cl.info(f"Formulaire: {self.schema.get('title', 'Sans titre')}")
+            cl.progress(0, label="Progression")
+    
+    def render_chat_interface(self):
+        """Rendu de l'interface de chat"""
+        # Zone de chat principale
+        with cl.container():
+            cl.chat_message(
+                "assistant",
+                content="Bonjour ! Je vais vous guider dans le remplissage de ce formulaire."
+            )
+            
+            # Zone de saisie
+            user_input = cl.chat_input("Tapez votre réponse...")
+            
+            if user_input:
+                # Traitement de la réponse
+                response = self.process_user_input(user_input)
+                cl.chat_message("assistant", content=response)
+```
+
+## 🚀 Avantages des Règles Projet
+
+### **1. Spécificité Métier**
+- ✅ **Formulaires dynamiques** avec logique conditionnelle
+- ✅ **Calculs en temps réel** avec validation
+- ✅ **Support multilingue** complet
+- ✅ **Intégration Google** Sheets/Drive
+
+### **2. Stack Technique**
+- ✅ **LangGraph** pour les agents IA
+- ✅ **ChatLit** pour l'interface utilisateur
+- ✅ **Railway** pour le déploiement
+- ✅ **PostgreSQL + Redis** pour les données
+
+### **3. Performance**
+- ✅ **3000 utilisateurs** simultanés
+- ✅ **< 200ms** temps de réponse API
+- ✅ **99.9%** disponibilité
+- ✅ **< 1s** temps de chargement
+
+### **4. Sécurité**
+- ✅ **Authentification** robuste
+- ✅ **Chiffrement** des données
+- ✅ **Conformité RGPD** complète
+- ✅ **Audit** des accès
+
+Cette organisation garantit une implémentation optimale du projet FormChat tout en respectant les patterns universels et Python.

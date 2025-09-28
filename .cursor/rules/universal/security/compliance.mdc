@@ -1,0 +1,383 @@
+---
+title: "Security and RGPD Rules"
+description: "Sécurité et conformité RGPD pour la protection des données"
+priority: 1
+category: "security"
+tags: ["security", "rgpd", "encryption", "compliance", "privacy"]
+globs: ["backend/services/**/*.py", "backend/**/security*.py", "**/*_security.py"]
+dependencies: ["universal/development/error-handling.mdc"]
+referenced_by: ["python/frameworks/fastapi.mdc", "python/libraries/redis.mdc", "universal/devops/deployment.mdc"]
+version: "1.0.0"
+last_updated: "2024-09-28"
+---
+
+# Security and RGPD Rules
+
+## Imports et Références
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+- REFERENCE: universal/development/error-handling.mdc#LoggingPattern
+
+## Data Encryption
+Implement data encryption for sensitive information:
+
+```python
+# Utilisation des patterns communs
+from .common_patterns import BaseError, logger
+
+class SecurityError(BaseError):
+    """Erreur de sécurité"""
+    pass
+
+class DataEncryption:
+    def __init__(self):
+        self.key = os.getenv('ENCRYPTION_KEY', Fernet.generate_key())
+        self.cipher = Fernet(self.key)
+    
+    def encrypt_sensitive_data(self, data: str) -> str:
+        """Encrypt sensitive data before storage"""
+        try:
+            logger.debug("Encrypting sensitive data")
+            encrypted = self.cipher.encrypt(data.encode())
+            return base64.b64encode(encrypted).decode()
+        except Exception as e:
+            logger.error(f"Encryption failed: {e}")
+            raise SecurityError(f"Data encryption failed: {str(e)}")
+    
+    def decrypt_sensitive_data(self, encrypted_data: str) -> str:
+        """Decrypt sensitive data after retrieval"""
+        try:
+            logger.debug("Decrypting sensitive data")
+            decoded = base64.b64decode(encrypted_data.encode())
+            decrypted = self.cipher.decrypt(decoded)
+            return decrypted.decode()
+        except Exception as e:
+            logger.error(f"Decryption failed: {e}")
+            raise SecurityError(f"Data decryption failed: {str(e)}")
+```
+
+## Consent Management
+```python
+from pydantic import BaseModel
+from typing import Dict, List
+from datetime import datetime
+
+class ConsentRecord(BaseModel):
+    user_id: str
+    form_id: str
+    consent_type: str  # 'data_processing', 'marketing', 'analytics'
+    granted: bool
+    timestamp: datetime
+    ip_address: str
+    user_agent: str
+    consent_text: str
+    version: str
+
+class ConsentManager:
+    def __init__(self, db_session):
+        self.db = db_session
+        self.logger = logger
+    
+    async def record_consent(self, consent: ConsentRecord):
+        """Record user consent"""
+        try:
+            self.logger.info(f"Recording consent for user {consent.user_id}")
+            # Store consent record
+            # Implementation details...
+        except Exception as e:
+            self.logger.error(f"Failed to record consent: {e}")
+            raise SecurityError(f"Consent recording failed: {str(e)}")
+    
+    async def check_consent(self, user_id: str, form_id: str, consent_type: str) -> bool:
+        """Check if user has given consent"""
+        try:
+            # Check consent status
+            # Implementation details...
+            return True
+        except Exception as e:
+            self.logger.error(f"Failed to check consent: {e}")
+            raise SecurityError(f"Consent check failed: {str(e)}")
+    
+    async def withdraw_consent(self, user_id: str, form_id: str, consent_type: str):
+        """Allow user to withdraw consent"""
+        try:
+            self.logger.info(f"Withdrawing consent for user {user_id}")
+            # Update consent status
+            # Implementation details...
+        except Exception as e:
+            self.logger.error(f"Failed to withdraw consent: {e}")
+            raise SecurityError(f"Consent withdrawal failed: {str(e)}")
+```
+
+## Right to be Forgotten
+```python
+class DataDeletionManager:
+    def __init__(self, db_session, redis_client):
+        self.db = db_session
+        self.redis = redis_client
+        self.logger = logger
+    
+    async def delete_user_data(self, user_id: str) -> bool:
+        """Delete all user data (Right to be Forgotten)"""
+        try:
+            self.logger.info(f"Deleting all data for user {user_id}")
+            
+            # Delete from database
+            await self._delete_from_database(user_id)
+            
+            # Delete from cache
+            await self._delete_from_cache(user_id)
+            
+            # Delete files
+            await self._delete_user_files(user_id)
+            
+            # Log deletion
+            await self._log_deletion(user_id)
+            
+            self.logger.info(f"Successfully deleted all data for user {user_id}")
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"Failed to delete user data: {e}")
+            raise SecurityError(f"Data deletion failed: {str(e)}")
+    
+    async def _delete_from_database(self, user_id: str):
+        """Delete user data from database"""
+        # Delete form sessions
+        # Delete consent records
+        # Delete audit logs
+        pass
+    
+    async def _delete_from_cache(self, user_id: str):
+        """Delete user data from cache"""
+        # Delete session data
+        # Delete temporary data
+        pass
+```
+
+## Audit Logging
+```python
+from enum import Enum
+from datetime import datetime
+
+class AuditAction(Enum):
+    CREATE = "create"
+    READ = "read"
+    UPDATE = "update"
+    DELETE = "delete"
+    EXPORT = "export"
+    LOGIN = "login"
+    LOGOUT = "logout"
+
+class AuditLog(BaseModel):
+    id: str
+    user_id: Optional[str]
+    action: AuditAction
+    resource_type: str
+    resource_id: str
+    timestamp: datetime
+    ip_address: str
+    user_agent: str
+    details: Dict[str, Any]
+    success: bool
+
+class AuditLogger:
+    def __init__(self, db_session):
+        self.db = db_session
+        self.logger = logger
+    
+    async def log_action(self, audit_log: AuditLog):
+        """Log user action for audit trail"""
+        try:
+            self.logger.info(f"Audit log: {audit_log.action.value} on {audit_log.resource_type}")
+            # Store audit log
+            # Implementation details...
+        except Exception as e:
+            self.logger.error(f"Failed to log audit action: {e}")
+            raise SecurityError(f"Audit logging failed: {str(e)}")
+    
+    async def get_audit_trail(self, user_id: str, start_date: datetime, end_date: datetime):
+        """Get audit trail for user"""
+        try:
+            # Retrieve audit logs
+            # Implementation details...
+            return []
+        except Exception as e:
+            self.logger.error(f"Failed to get audit trail: {e}")
+            raise SecurityError(f"Audit trail retrieval failed: {str(e)}")
+```
+
+## Secure File Upload
+```python
+import magic
+import hashlib
+from pathlib import Path
+
+class SecureFileUpload:
+    def __init__(self, upload_dir: str, max_size: int = 10 * 1024 * 1024):
+        self.upload_dir = Path(upload_dir)
+        self.max_size = max_size
+        self.allowed_types = {
+            'image/jpeg', 'image/png', 'image/gif',
+            'application/pdf', 'text/plain',
+            'application/msword',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        }
+        self.logger = logger
+    
+    async def validate_file(self, file_content: bytes, filename: str) -> bool:
+        """Validate uploaded file"""
+        try:
+            self.logger.info(f"Validating file: {filename}")
+            
+            # Check file size
+            if len(file_content) > self.max_size:
+                raise SecurityError("File too large")
+            
+            # Check MIME type
+            mime_type = magic.from_buffer(file_content, mime=True)
+            if mime_type not in self.allowed_types:
+                raise SecurityError("File type not allowed")
+            
+            # Check file extension
+            ext = Path(filename).suffix.lower()
+            if ext not in ['.jpg', '.jpeg', '.png', '.gif', '.pdf', '.txt', '.doc', '.docx']:
+                raise SecurityError("File extension not allowed")
+            
+            self.logger.info(f"File validation successful: {filename}")
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"File validation failed: {e}")
+            raise SecurityError(f"File validation failed: {str(e)}")
+    
+    async def save_file(self, file_content: bytes, filename: str) -> str:
+        """Save file securely"""
+        try:
+            # Generate secure filename
+            file_hash = hashlib.sha256(file_content).hexdigest()
+            secure_filename = f"{file_hash}_{filename}"
+            
+            # Save file
+            file_path = self.upload_dir / secure_filename
+            file_path.write_bytes(file_content)
+            
+            self.logger.info(f"File saved securely: {secure_filename}")
+            return str(file_path)
+            
+        except Exception as e:
+            self.logger.error(f"File save failed: {e}")
+            raise SecurityError(f"File save failed: {str(e)}")
+```
+
+## Input Validation
+```python
+import re
+from typing import Any
+
+class InputValidator:
+    @staticmethod
+    def validate_email(email: str) -> bool:
+        """Validate email format"""
+        pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+        return re.match(pattern, email) is not None
+    
+    @staticmethod
+    def validate_phone(phone: str) -> bool:
+        """Validate phone number format"""
+        pattern = r'^\+?[1-9]\d{1,14}$'
+        return re.match(pattern, phone) is not None
+    
+    @staticmethod
+    def sanitize_input(input_data: Any) -> Any:
+        """Sanitize user input"""
+        if isinstance(input_data, str):
+            # Remove potentially dangerous characters
+            return re.sub(r'[<>"\']', '', input_data)
+        return input_data
+    
+    @staticmethod
+    def validate_file_upload(file_content: bytes, filename: str) -> bool:
+        """Validate file upload"""
+        # Check for malicious content
+        dangerous_patterns = [
+            b'<script',
+            b'javascript:',
+            b'vbscript:',
+            b'onload=',
+            b'onerror='
+        ]
+        
+        for pattern in dangerous_patterns:
+            if pattern in file_content.lower():
+                return False
+        
+        return True
+```
+
+## Authentication
+```python
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+
+security = HTTPBearer()
+
+async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    """Get current authenticated user"""
+    try:
+        token = credentials.credentials
+        user = await verify_token(token)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid authentication credentials",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return user
+    except Exception as e:
+        logger.error(f"Authentication failed: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication failed"
+        )
+```
+
+## Rate Limiting
+```python
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+
+limiter = Limiter(key_func=get_remote_address)
+
+# Rate limiting for different endpoints
+@limiter.limit("10/minute")  # Chat messages
+@limiter.limit("5/minute")   # File uploads
+@limiter.limit("100/hour")   # Form submissions
+```
+
+## HTTPS and Security Headers
+```python
+from fastapi import FastAPI
+from fastapi.middleware.httpsredirect import HTTPSRedirectMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+
+app = FastAPI()
+
+# Force HTTPS
+app.add_middleware(HTTPSRedirectMiddleware)
+
+# Trusted hosts
+app.add_middleware(
+    TrustedHostMiddleware, 
+    allowed_hosts=["yourdomain.com", "*.yourdomain.com"]
+)
+
+# Security headers
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+```

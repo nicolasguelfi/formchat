@@ -1,0 +1,528 @@
+---
+title: "Base Patterns - Patterns Fondamentaux"
+description: "Patterns de base essentiels pour tout le projet (Error Handling, Logging, Validation, Async)"
+priority: 1
+category: "core"
+tags: ["patterns", "base", "fundamental", "error", "logging", "validation", "async"]
+globs: ["**/*.py", "**/*.md"]
+dependencies: []
+referenced_by: ["python/patterns/advanced.mdc", "universal/security/encryption.mdc", "universal/infrastructure/resilience.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# Base Patterns - Patterns Fondamentaux
+
+## Vue d'ensemble
+Ce fichier contient les patterns de base essentiels utilisés dans tout le projet. Ces patterns sont la fondation de tous les autres patterns et composants.
+
+## Patterns de Base
+
+### Error Handling Pattern
+```python
+# Pattern standard pour la gestion d'erreurs
+# Référencé par: Tous les autres patterns
+
+class BaseError(Exception):
+    """Exception de base pour le projet"""
+    def __init__(self, message: str, code: str = None, details: dict = None):
+        self.message = message
+        self.code = code
+        self.details = details or {}
+        super().__init__(self.message)
+    
+    def __str__(self):
+        return f"{self.__class__.__name__}: {self.message}"
+
+class ValidationError(BaseError):
+    """Erreur de validation"""
+    pass
+
+class ConfigurationError(BaseError):
+    """Erreur de configuration"""
+    pass
+
+class ServiceError(BaseError):
+    """Erreur de service"""
+    pass
+
+class AuthenticationError(BaseError):
+    """Erreur d'authentification"""
+    pass
+
+class AuthorizationError(BaseError):
+    """Erreur d'autorisation"""
+    pass
+
+# Pattern de gestion d'erreur avec décorateur
+def handle_errors(func):
+    """Decorator pour la gestion standardisée des erreurs"""
+    async def wrapper(*args, **kwargs):
+        try:
+            return await func(*args, **kwargs)
+        except ValidationError as e:
+            logger.warning(f"Validation error in {func.__name__}: {e.message}")
+            raise
+        except ConfigurationError as e:
+            logger.error(f"Configuration error in {func.__name__}: {e.message}")
+            raise
+        except AuthenticationError as e:
+            logger.warning(f"Authentication error in {func.__name__}: {e.message}")
+            raise
+        except AuthorizationError as e:
+            logger.warning(f"Authorization error in {func.__name__}: {e.message}")
+            raise
+        except Exception as e:
+            logger.error(f"Unexpected error in {func.__name__}: {e}")
+            raise ServiceError(f"Internal error in {func.__name__}: {str(e)}")
+    return wrapper
+
+# Pattern de gestion d'erreur synchrone
+def handle_errors_sync(func):
+    """Decorator pour la gestion standardisée des erreurs (synchrone)"""
+    def wrapper(*args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except ValidationError as e:
+            logger.warning(f"Validation error in {func.__name__}: {e.message}")
+            raise
+        except ConfigurationError as e:
+            logger.error(f"Configuration error in {func.__name__}: {e.message}")
+            raise
+        except AuthenticationError as e:
+            logger.warning(f"Authentication error in {func.__name__}: {e.message}")
+            raise
+        except AuthorizationError as e:
+            logger.warning(f"Authorization error in {func.__name__}: {e.message}")
+            raise
+        except Exception as e:
+            logger.error(f"Unexpected error in {func.__name__}: {e}")
+            raise ServiceError(f"Internal error in {func.__name__}: {str(e)}")
+    return wrapper
+```
+
+### Logging Pattern
+```python
+# Pattern standard pour le logging
+# Référencé par: Tous les autres patterns
+
+import logging
+import sys
+from typing import Optional, Dict, Any
+from datetime import datetime
+import json
+
+class ProjectLogger:
+    """Logger standardisé pour le projet"""
+    
+    def __init__(self, name: str, level: str = "INFO"):
+        self.logger = logging.getLogger(name)
+        self.logger.setLevel(getattr(logging, level.upper()))
+        
+        if not self.logger.handlers:
+            self._setup_handlers()
+    
+    def _setup_handlers(self):
+        """Configuration des handlers de logging"""
+        # Handler console
+        console_handler = logging.StreamHandler(sys.stdout)
+        console_handler.setLevel(logging.INFO)
+        
+        # Formateur détaillé
+        formatter = logging.Formatter(
+            '%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+            datefmt='%Y-%m-%d %H:%M:%S'
+        )
+        console_handler.setFormatter(formatter)
+        
+        self.logger.addHandler(console_handler)
+    
+    def info(self, message: str, **kwargs):
+        """Log d'information"""
+        self._log(logging.INFO, message, **kwargs)
+    
+    def warning(self, message: str, **kwargs):
+        """Log d'avertissement"""
+        self._log(logging.WARNING, message, **kwargs)
+    
+    def error(self, message: str, **kwargs):
+        """Log d'erreur"""
+        self._log(logging.ERROR, message, **kwargs)
+    
+    def debug(self, message: str, **kwargs):
+        """Log de debug"""
+        self._log(logging.DEBUG, message, **kwargs)
+    
+    def critical(self, message: str, **kwargs):
+        """Log critique"""
+        self._log(logging.CRITICAL, message, **kwargs)
+    
+    def _log(self, level: int, message: str, **kwargs):
+        """Log avec contexte"""
+        if kwargs:
+            context = json.dumps(kwargs, default=str)
+            message = f"{message} | Context: {context}"
+        
+        self.logger.log(level, message)
+
+# Instance globale
+logger = ProjectLogger(__name__)
+
+# Logger spécialisés
+api_logger = ProjectLogger("api")
+db_logger = ProjectLogger("database")
+auth_logger = ProjectLogger("auth")
+cache_logger = ProjectLogger("cache")
+```
+
+### Validation Pattern
+```python
+# Pattern standard pour la validation
+# Référencé par: python/frameworks/pydantic.mdc, python/frameworks/validation.mdc
+
+from typing import Any, Dict, List, Optional, Union
+from enum import Enum
+
+class ValidationSeverity(Enum):
+    """Sévérité de validation"""
+    INFO = "info"
+    WARNING = "warning"
+    ERROR = "error"
+    CRITICAL = "critical"
+
+class ValidationIssue:
+    """Problème de validation"""
+    def __init__(self, message: str, severity: ValidationSeverity = ValidationSeverity.ERROR, 
+                 field: str = None, code: str = None):
+        self.message = message
+        self.severity = severity
+        self.field = field
+        self.code = code
+        self.timestamp = datetime.utcnow()
+    
+    def __str__(self):
+        return f"{self.severity.value.upper()}: {self.message}"
+
+class ValidationResult:
+    """Résultat de validation standardisé"""
+    
+    def __init__(self, is_valid: bool = True, value: Any = None):
+        self.is_valid = is_valid
+        self.value = value
+        self.issues: List[ValidationIssue] = []
+        self.timestamp = datetime.utcnow()
+    
+    def add_issue(self, issue: ValidationIssue):
+        """Ajout d'un problème de validation"""
+        self.issues.append(issue)
+        if issue.severity in [ValidationSeverity.ERROR, ValidationSeverity.CRITICAL]:
+            self.is_valid = False
+    
+    def add_error(self, message: str, field: str = None, code: str = None):
+        """Ajout d'une erreur"""
+        self.add_issue(ValidationIssue(message, ValidationSeverity.ERROR, field, code))
+    
+    def add_warning(self, message: str, field: str = None, code: str = None):
+        """Ajout d'un avertissement"""
+        self.add_issue(ValidationIssue(message, ValidationSeverity.WARNING, field, code))
+    
+    def has_errors(self) -> bool:
+        """Vérification de présence d'erreurs"""
+        return any(issue.severity in [ValidationSeverity.ERROR, ValidationSeverity.CRITICAL] 
+                  for issue in self.issues)
+    
+    def has_warnings(self) -> bool:
+        """Vérification de présence d'avertissements"""
+        return any(issue.severity == ValidationSeverity.WARNING for issue in self.issues)
+    
+    def get_errors(self) -> List[ValidationIssue]:
+        """Récupération des erreurs"""
+        return [issue for issue in self.issues 
+                if issue.severity in [ValidationSeverity.ERROR, ValidationSeverity.CRITICAL]]
+    
+    def get_warnings(self) -> List[ValidationIssue]:
+        """Récupération des avertissements"""
+        return [issue for issue in self.issues if issue.severity == ValidationSeverity.WARNING]
+    
+    def __bool__(self):
+        return self.is_valid
+
+class BaseValidator:
+    """Validateur de base réutilisable"""
+    
+    def __init__(self, schema: Dict[str, Any]):
+        self.schema = schema
+    
+    def validate_field(self, field_name: str, value: Any) -> ValidationResult:
+        """Validation d'un champ selon le schéma"""
+        result = ValidationResult(is_valid=True, value=value)
+        
+        if field_name not in self.schema.get("properties", {}):
+            result.add_error(f"Unknown field: {field_name}", field_name, "UNKNOWN_FIELD")
+            return result
+        
+        field_config = self.schema["properties"][field_name]
+        
+        # Validation du type
+        type_result = self._validate_type(value, field_config.get("type"), field_name)
+        if not type_result:
+            result.add_error(f"Invalid type for {field_name}", field_name, "INVALID_TYPE")
+        
+        # Validation des contraintes
+        constraints_result = self._validate_constraints(value, field_config, field_name)
+        for issue in constraints_result.issues:
+            result.add_issue(issue)
+        
+        return result
+    
+    def validate_object(self, data: Dict[str, Any]) -> ValidationResult:
+        """Validation d'un objet complet"""
+        result = ValidationResult(is_valid=True, value=data)
+        
+        # Validation des champs requis
+        required_fields = self.schema.get("required", [])
+        for field in required_fields:
+            if field not in data:
+                result.add_error(f"Required field missing: {field}", field, "REQUIRED_FIELD")
+        
+        # Validation de chaque champ
+        for field_name, value in data.items():
+            field_result = self.validate_field(field_name, value)
+            for issue in field_result.issues:
+                result.add_issue(issue)
+        
+        return result
+    
+    def _validate_type(self, value: Any, expected_type: str, field_name: str) -> bool:
+        """Validation du type de données"""
+        if expected_type is None:
+            return True
+        
+        type_map = {
+            "string": str,
+            "integer": int,
+            "number": (int, float),
+            "boolean": bool,
+            "array": list,
+            "object": dict,
+            "null": type(None)
+        }
+        
+        if expected_type in type_map:
+            return isinstance(value, type_map[expected_type])
+        
+        logger.warning(f"Unknown type in schema: {expected_type} for field {field_name}")
+        return True
+    
+    def _validate_constraints(self, value: Any, field_config: Dict[str, Any], field_name: str) -> ValidationResult:
+        """Validation des contraintes"""
+        result = ValidationResult(is_valid=True)
+        
+        # Contraintes numériques
+        if isinstance(value, (int, float)):
+            if "minimum" in field_config and value < field_config["minimum"]:
+                result.add_error(f"Value {value} is below minimum {field_config['minimum']}", 
+                               field_name, "BELOW_MINIMUM")
+            
+            if "maximum" in field_config and value > field_config["maximum"]:
+                result.add_error(f"Value {value} is above maximum {field_config['maximum']}", 
+                               field_name, "ABOVE_MAXIMUM")
+        
+        # Contraintes de longueur
+        if isinstance(value, str):
+            if "minLength" in field_config and len(value) < field_config["minLength"]:
+                result.add_error(f"String length {len(value)} is below minimum {field_config['minLength']}", 
+                               field_name, "BELOW_MIN_LENGTH")
+            
+            if "maxLength" in field_config and len(value) > field_config["maxLength"]:
+                result.add_error(f"String length {len(value)} is above maximum {field_config['maxLength']}", 
+                               field_name, "ABOVE_MAX_LENGTH")
+        
+        # Contraintes d'énumération
+        if "enum" in field_config and value not in field_config["enum"]:
+            result.add_error(f"Value {value} is not in allowed values {field_config['enum']}", 
+                           field_name, "INVALID_ENUM")
+        
+        return result
+```
+
+### Async Pattern
+```python
+# Pattern standard pour les opérations asynchrones
+# Référencé par: project/stack/langgraph.mdc, python/frameworks/fastapi.mdc, python/libraries/redis.mdc
+
+import asyncio
+from typing import Any, Callable, List, Optional, Union
+from functools import wraps
+from datetime import datetime, timedelta
+
+class AsyncManager:
+    """Gestionnaire d'opérations asynchrones"""
+    
+    @staticmethod
+    def retry_on_failure(max_retries: int = 3, delay: float = 1.0, 
+                        exponential_backoff: bool = True):
+        """Decorator pour retry automatique avec backoff exponentiel"""
+        def decorator(func: Callable):
+            @wraps(func)
+            async def wrapper(*args, **kwargs):
+                last_exception = None
+                
+                for attempt in range(max_retries):
+                    try:
+                        return await func(*args, **kwargs)
+                    except Exception as e:
+                        last_exception = e
+                        
+                        if attempt == max_retries - 1:
+                            logger.error(f"Max retries ({max_retries}) exceeded for {func.__name__}: {e}")
+                            raise
+                        
+                        wait_time = delay * (2 ** attempt) if exponential_backoff else delay
+                        logger.warning(f"Attempt {attempt + 1}/{max_retries} failed for {func.__name__}: {e}. Retrying in {wait_time}s")
+                        await asyncio.sleep(wait_time)
+                
+                # Ne devrait jamais arriver
+                raise last_exception
+            return wrapper
+        return decorator
+    
+    @staticmethod
+    async def run_concurrent(tasks: List[Callable], max_concurrent: int = 10) -> List[Any]:
+        """Exécution concurrente de tâches avec limite"""
+        semaphore = asyncio.Semaphore(max_concurrent)
+        
+        async def limited_task(task):
+            async with semaphore:
+                try:
+                    if asyncio.iscoroutinefunction(task):
+                        return await task()
+                    else:
+                        return task()
+                except Exception as e:
+                    logger.error(f"Task failed: {e}")
+                    raise
+        
+        return await asyncio.gather(*[limited_task(task) for task in tasks])
+    
+    @staticmethod
+    def timeout_after(seconds: float):
+        """Decorator pour timeout"""
+        def decorator(func: Callable):
+            @wraps(func)
+            async def wrapper(*args, **kwargs):
+                try:
+                    return await asyncio.wait_for(func(*args, **kwargs), timeout=seconds)
+                except asyncio.TimeoutError:
+                    logger.error(f"Timeout after {seconds}s for {func.__name__}")
+                    raise ServiceError(f"Operation {func.__name__} timed out after {seconds}s")
+            return wrapper
+        return decorator
+    
+    @staticmethod
+    async def run_with_timeout(func: Callable, timeout: float, *args, **kwargs) -> Any:
+        """Exécution d'une fonction avec timeout"""
+        try:
+            return await asyncio.wait_for(func(*args, **kwargs), timeout=timeout)
+        except asyncio.TimeoutError:
+            logger.error(f"Timeout after {timeout}s for {func.__name__}")
+            raise ServiceError(f"Operation {func.__name__} timed out after {timeout}s")
+    
+    @staticmethod
+    async def run_parallel(*tasks, max_concurrent: int = None) -> List[Any]:
+        """Exécution parallèle de tâches"""
+        if max_concurrent:
+            return await AsyncManager.run_concurrent(list(tasks), max_concurrent)
+        else:
+            return await asyncio.gather(*tasks)
+    
+    @staticmethod
+    async def run_sequential(*tasks) -> List[Any]:
+        """Exécution séquentielle de tâches"""
+        results = []
+        for task in tasks:
+            if asyncio.iscoroutinefunction(task):
+                result = await task()
+            else:
+                result = task()
+            results.append(result)
+        return results
+
+class CircuitBreaker:
+    """Circuit breaker pour la résilience"""
+    
+    def __init__(self, failure_threshold: int = 5, recovery_timeout: int = 60):
+        self.failure_threshold = failure_threshold
+        self.recovery_timeout = recovery_timeout
+        self.failure_count = 0
+        self.last_failure_time = None
+        self.state = "CLOSED"  # CLOSED, OPEN, HALF_OPEN
+    
+    async def call(self, func: Callable, *args, **kwargs):
+        """Exécution avec circuit breaker"""
+        if self.state == "OPEN":
+            if self._should_attempt_reset():
+                self.state = "HALF_OPEN"
+            else:
+                raise ServiceError("Circuit breaker is OPEN")
+        
+        try:
+            result = await func(*args, **kwargs)
+            self._on_success()
+            return result
+        except Exception as e:
+            self._on_failure()
+            raise
+    
+    def _should_attempt_reset(self) -> bool:
+        """Vérification si on peut tenter une récupération"""
+        if self.last_failure_time is None:
+            return True
+        
+        return (datetime.utcnow() - self.last_failure_time).seconds >= self.recovery_timeout
+    
+    def _on_success(self):
+        """Gestion du succès"""
+        self.failure_count = 0
+        self.state = "CLOSED"
+    
+    def _on_failure(self):
+        """Gestion de l'échec"""
+        self.failure_count += 1
+        self.last_failure_time = datetime.utcnow()
+        
+        if self.failure_count >= self.failure_threshold:
+            self.state = "OPEN"
+            logger.warning(f"Circuit breaker opened after {self.failure_count} failures")
+
+# Instances globales
+async_manager = AsyncManager()
+```
+
+## Utilisation dans les Autres Patterns
+
+### Template de référence
+```markdown
+# Dans les autres fichiers de règles, utiliser :
+
+## Imports and References
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+- REFERENCE: universal/development/error-handling.mdc#LoggingPattern
+- REFERENCE: universal/development/error-handling.mdc#ValidationPattern
+- REFERENCE: universal/development/error-handling.mdc#AsyncPattern
+```
+
+### Exemple d'utilisation
+```python
+# Dans project/stack/langgraph.mdc
+from universal.development.error_handling import BaseError, ValidationError, handle_errors, logger, AsyncManager
+
+class FormAgent:
+    @handle_errors
+    @AsyncManager.timeout_after(30)
+    async def process_message(self, message: str, state: dict) -> dict:
+        logger.info(f"Processing message: {message[:50]}...")
+        # Logique de traitement
+```
+
+Ces patterns de base constituent la fondation solide de tout le système et sont utilisés par tous les autres patterns plus spécialisés.

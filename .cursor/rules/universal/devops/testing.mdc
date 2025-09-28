@@ -1,0 +1,467 @@
+# Testing Strategy Rules
+
+## Testing Framework
+```python
+import pytest
+import asyncio
+from httpx import AsyncClient
+from fastapi.testclient import TestClient
+from unittest.mock import Mock, patch
+
+# Test configuration
+@pytest.fixture(scope="session")
+def event_loop():
+    """Create an instance of the default event loop for the test session."""
+    loop = asyncio.get_event_loop_policy().new_event_loop()
+    yield loop
+    loop.close()
+
+@pytest.fixture
+async def client():
+    """Create test client"""
+    async with AsyncClient(app=app, base_url="http://test") as ac:
+        yield ac
+
+@pytest.fixture
+def mock_redis():
+    """Mock Redis client"""
+    return Mock()
+
+@pytest.fixture
+def mock_database():
+    """Mock database session"""
+    return Mock()
+```
+
+## Unit Tests
+```python
+# tests/unit/test_validation.py
+import pytest
+from backend.services.validation_service import ValidationService
+from backend.models.form_schema import FormSchema
+
+class TestValidationService:
+    def setup_method(self):
+        self.validation_service = ValidationService()
+        self.schema = FormSchema.from_dict({
+            "properties": {
+                "email": {"type": "string", "format": "email"},
+                "age": {"type": "integer", "minimum": 18, "maximum": 100}
+            },
+            "required": ["email", "age"]
+        })
+    
+    def test_valid_email(self):
+        """Test valid email validation"""
+        result = self.validation_service.validate_field("email", "test@example.com", self.schema)
+        assert result.is_valid
+        assert result.value == "test@example.com"
+    
+    def test_invalid_email(self):
+        """Test invalid email validation"""
+        result = self.validation_service.validate_field("email", "invalid-email", self.schema)
+        assert not result.is_valid
+        assert "email" in result.errors
+    
+    def test_age_validation(self):
+        """Test age validation"""
+        # Valid age
+        result = self.validation_service.validate_field("age", 25, self.schema)
+        assert result.is_valid
+        
+        # Invalid age (too young)
+        result = self.validation_service.validate_field("age", 16, self.schema)
+        assert not result.is_valid
+        assert "age" in result.errors
+        
+        # Invalid age (too old)
+        result = self.validation_service.validate_field("age", 150, self.schema)
+        assert not result.is_valid
+        assert "age" in result.errors
+```
+
+## Integration Tests
+```python
+# tests/integration/test_api.py
+import pytest
+from httpx import AsyncClient
+from fastapi import status
+
+class TestChatAPI:
+    @pytest.mark.asyncio
+    async def test_chat_endpoint(self, client: AsyncClient):
+        """Test chat endpoint"""
+        response = await client.post("/chat", json={
+            "message": "Hello",
+            "session_id": "test-session",
+            "form_id": "test-form",
+            "language": "en"
+        })
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["success"] is True
+        assert "data" in data
+    
+    @pytest.mark.asyncio
+    async def test_form_submission(self, client: AsyncClient):
+        """Test form submission"""
+        response = await client.post("/forms/test-form/submit", json={
+            "form_id": "test-form",
+            "data": {"email": "test@example.com", "age": 25},
+            "session_id": "test-session",
+            "consent": True
+        })
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["success"] is True
+    
+    @pytest.mark.asyncio
+    async def test_file_upload(self, client: AsyncClient):
+        """Test file upload"""
+        files = {"file": ("test.txt", b"test content", "text/plain")}
+        response = await client.post("/files/upload", files=files)
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert "file_id" in data
+```
+
+## LangGraph Agent Tests
+```python
+# tests/unit/test_agents.py
+import pytest
+from backend.agents.form_orchestrator import FormOrchestrator
+from backend.agents.field_validator import FieldValidator
+
+class TestFormOrchestrator:
+    def setup_method(self):
+        self.orchestrator = FormOrchestrator()
+        self.schema = {
+            "properties": {
+                "email": {"type": "string", "format": "email"},
+                "age": {"type": "integer", "minimum": 18}
+            }
+        }
+    
+    @pytest.mark.asyncio
+    async def test_process_message(self):
+        """Test message processing"""
+        state = {
+            "current_field": "email",
+            "completed_fields": [],
+            "form_data": {},
+            "conversation_history": []
+        }
+        
+        result = await self.orchestrator.process_message("test@example.com", state)
+        
+        assert result["current_field"] == "age"
+        assert "email" in result["completed_fields"]
+        assert result["form_data"]["email"] == "test@example.com"
+    
+    @pytest.mark.asyncio
+    async def test_validation_error_handling(self):
+        """Test validation error handling"""
+        state = {
+            "current_field": "email",
+            "completed_fields": [],
+            "form_data": {},
+            "conversation_history": []
+        }
+        
+        result = await self.orchestrator.process_message("invalid-email", state)
+        
+        assert result["current_field"] == "email"  # Stay on same field
+        assert "email" not in result["completed_fields"]
+        assert "validation_errors" in result
+
+class TestFieldValidator:
+    def setup_method(self):
+        self.validator = FieldValidator()
+    
+    @pytest.mark.asyncio
+    async def test_email_validation(self):
+        """Test email validation"""
+        result = await self.validator.validate("email", "test@example.com")
+        assert result.is_valid
+        
+        result = await self.validator.validate("email", "invalid")
+        assert not result.is_valid
+        assert "email" in result.errors
+```
+
+## Performance Tests
+```python
+# tests/performance/test_load.py
+import pytest
+import asyncio
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+class TestPerformance:
+    @pytest.mark.asyncio
+    async def test_concurrent_users(self, client: AsyncClient):
+        """Test 100 concurrent users"""
+        async def send_message(user_id: int):
+            response = await client.post("/chat", json={
+                "message": f"Hello from user {user_id}",
+                "session_id": f"session-{user_id}",
+                "form_id": "test-form",
+                "language": "en"
+            })
+            return response.status_code == 200
+        
+        # Create 100 concurrent requests
+        tasks = [send_message(i) for i in range(100)]
+        results = await asyncio.gather(*tasks)
+        
+        # All requests should succeed
+        assert all(results)
+    
+    @pytest.mark.asyncio
+    async def test_response_time(self, client: AsyncClient):
+        """Test API response time"""
+        start_time = time.time()
+        
+        response = await client.post("/chat", json={
+            "message": "Hello",
+            "session_id": "test-session",
+            "form_id": "test-form",
+            "language": "en"
+        })
+        
+        end_time = time.time()
+        response_time = end_time - start_time
+        
+        assert response.status_code == 200
+        assert response_time < 0.2  # Less than 200ms
+```
+
+## Database Tests
+```python
+# tests/integration/test_database.py
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from backend.models import Base, FormSession
+
+class TestDatabase:
+    @pytest.fixture
+    def db_session(self):
+        """Create test database session"""
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        Session = sessionmaker(bind=engine)
+        session = Session()
+        yield session
+        session.close()
+    
+    def test_create_form_session(self, db_session):
+        """Test creating form session"""
+        session = FormSession(
+            id="test-session",
+            form_id="test-form",
+            data='{"email": "test@example.com"}',
+            status="in_progress"
+        )
+        
+        db_session.add(session)
+        db_session.commit()
+        
+        retrieved = db_session.query(FormSession).filter_by(id="test-session").first()
+        assert retrieved is not None
+        assert retrieved.form_id == "test-form"
+        assert retrieved.status == "in_progress"
+    
+    def test_update_form_session(self, db_session):
+        """Test updating form session"""
+        session = FormSession(
+            id="test-session",
+            form_id="test-form",
+            data='{"email": "test@example.com"}',
+            status="in_progress"
+        )
+        
+        db_session.add(session)
+        db_session.commit()
+        
+        # Update session
+        session.status = "completed"
+        session.data = '{"email": "test@example.com", "age": 25}'
+        db_session.commit()
+        
+        retrieved = db_session.query(FormSession).filter_by(id="test-session").first()
+        assert retrieved.status == "completed"
+        assert "age" in retrieved.data
+```
+
+## Mock External Services
+```python
+# tests/mocks/google_api.py
+import pytest
+from unittest.mock import Mock, patch
+
+class MockGoogleSheetsAPI:
+    def __init__(self):
+        self.spreadsheets = Mock()
+        self.values = Mock()
+    
+    def create_spreadsheet(self, title: str):
+        """Mock spreadsheet creation"""
+        return {
+            "spreadsheetId": "mock-spreadsheet-id",
+            "properties": {"title": title}
+        }
+    
+    def append_values(self, spreadsheet_id: str, range_name: str, values: list):
+        """Mock value appending"""
+        return {
+            "updates": {
+                "updatedRows": len(values),
+                "updatedColumns": len(values[0]) if values else 0
+            }
+        }
+
+@pytest.fixture
+def mock_google_sheets():
+    """Mock Google Sheets API"""
+    with patch('backend.services.google_api.GoogleSheetsAPI') as mock:
+        mock.return_value = MockGoogleSheetsAPI()
+        yield mock
+
+# tests/integration/test_google_integration.py
+class TestGoogleIntegration:
+    @pytest.mark.asyncio
+    async def test_export_to_sheets(self, client: AsyncClient, mock_google_sheets):
+        """Test export to Google Sheets"""
+        response = await client.post("/export/sheets", json={
+            "form_id": "test-form",
+            "data": [{"email": "test@example.com", "age": 25}],
+            "spreadsheet_title": "Test Export"
+        })
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert "spreadsheet_id" in data
+        assert data["success"] is True
+```
+
+## Test Configuration
+```python
+# pytest.ini
+[tool:pytest]
+testpaths = tests
+python_files = test_*.py
+python_classes = Test*
+python_functions = test_*
+addopts = 
+    -v
+    --tb=short
+    --strict-markers
+    --disable-warnings
+    --cov=backend
+    --cov-report=html
+    --cov-report=term-missing
+    --cov-fail-under=80
+markers =
+    unit: Unit tests
+    integration: Integration tests
+    performance: Performance tests
+    slow: Slow tests
+```
+
+## Test Data Management
+```python
+# tests/fixtures/test_data.py
+import json
+from pathlib import Path
+
+class TestDataManager:
+    def __init__(self):
+        self.data_dir = Path("tests/fixtures/data")
+    
+    def load_form_schema(self, form_name: str) -> dict:
+        """Load test form schema"""
+        schema_file = self.data_dir / f"{form_name}_schema.json"
+        with open(schema_file, 'r') as f:
+            return json.load(f)
+    
+    def load_test_data(self, data_name: str) -> dict:
+        """Load test data"""
+        data_file = self.data_dir / f"{data_name}_data.json"
+        with open(data_file, 'r') as f:
+            return json.load(f)
+    
+    def create_test_session(self, session_id: str, form_id: str) -> dict:
+        """Create test session data"""
+        return {
+            "id": session_id,
+            "form_id": form_id,
+            "data": {},
+            "status": "in_progress",
+            "created_at": "2024-01-01T00:00:00Z"
+        }
+```
+
+## Continuous Integration
+```yaml
+# .github/workflows/test.yml
+name: Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    services:
+      postgres:
+        image: postgres:13
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_db
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      
+      redis:
+        image: redis:6
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+      
+      - name: Run tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost/test_db
+          REDIS_URL: redis://localhost:6379/0
+        run: |
+          pytest --cov=backend --cov-report=xml
+      
+      - name: Upload coverage
+        uses: codecov/codecov-action@v3
+        with:
+          file: ./coverage.xml
+```

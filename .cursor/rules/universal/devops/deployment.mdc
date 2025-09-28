@@ -1,0 +1,392 @@
+# Deployment and DevOps Rules
+
+## Docker Configuration
+```dockerfile
+# Dockerfile
+FROM python:3.11-slim
+
+# Set working directory
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    gcc \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy application code
+COPY . .
+
+# Create non-root user
+RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
+USER appuser
+
+# Expose port
+EXPOSE 8000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+# Start application
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+```
+
+## Railway Configuration
+```yaml
+# railway.yaml
+build:
+  builder: dockerfile
+  dockerfilePath: Dockerfile
+
+deploy:
+  startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+  healthcheckPath: /health
+  healthcheckTimeout: 300
+  restartPolicyType: always
+
+services:
+  - name: formchat-api
+    source: .
+    variables:
+      - DATABASE_URL
+      - REDIS_URL
+      - ENCRYPTION_KEY
+      - GOOGLE_CREDENTIALS
+      - ENVIRONMENT=production
+```
+
+## Environment Variables
+```bash
+# .env.production
+DATABASE_URL=postgresql://user:password@host:port/database
+REDIS_URL=redis://host:port/0
+ENCRYPTION_KEY=your-encryption-key
+GOOGLE_CREDENTIALS=path/to/credentials.json
+ENVIRONMENT=production
+LOG_LEVEL=INFO
+ALLOWED_HOSTS=yourdomain.com,*.yourdomain.com
+CORS_ORIGINS=https://yourdomain.com
+```
+
+## Health Checks
+```python
+from fastapi import FastAPI, status
+from fastapi.responses import JSONResponse
+import redis
+from sqlalchemy import text
+
+app = FastAPI()
+
+@app.get("/health")
+async def health_check():
+    """Health check endpoint"""
+    health_status = {
+        "status": "healthy",
+        "timestamp": datetime.utcnow().isoformat(),
+        "services": {}
+    }
+    
+    # Check database
+    try:
+        db.execute(text("SELECT 1"))
+        health_status["services"]["database"] = "healthy"
+    except Exception as e:
+        health_status["services"]["database"] = f"unhealthy: {str(e)}"
+        health_status["status"] = "unhealthy"
+    
+    # Check Redis
+    try:
+        redis_client.ping()
+        health_status["services"]["redis"] = "healthy"
+    except Exception as e:
+        health_status["services"]["redis"] = f"unhealthy: {str(e)}"
+        health_status["status"] = "unhealthy"
+    
+    # Check external services
+    try:
+        # Check Google APIs
+        health_status["services"]["google_apis"] = "healthy"
+    except Exception as e:
+        health_status["services"]["google_apis"] = f"unhealthy: {str(e)}"
+        health_status["status"] = "unhealthy"
+    
+    status_code = status.HTTP_200_OK if health_status["status"] == "healthy" else status.HTTP_503_SERVICE_UNAVAILABLE
+    
+    return JSONResponse(content=health_status, status_code=status_code)
+
+@app.get("/ready")
+async def readiness_check():
+    """Readiness check endpoint"""
+    # Check if application is ready to serve traffic
+    return {"status": "ready"}
+```
+
+## Logging Configuration
+```python
+import logging
+import sys
+from logging.handlers import RotatingFileHandler
+
+def setup_logging():
+    """Setup logging configuration"""
+    # Create formatter
+    formatter = logging.Formatter(
+        '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    )
+    
+    # Console handler
+    console_handler = logging.StreamHandler(sys.stdout)
+    console_handler.setFormatter(formatter)
+    console_handler.setLevel(logging.INFO)
+    
+    # File handler
+    file_handler = RotatingFileHandler(
+        'logs/app.log',
+        maxBytes=10*1024*1024,  # 10MB
+        backupCount=5
+    )
+    file_handler.setFormatter(formatter)
+    file_handler.setLevel(logging.DEBUG)
+    
+    # Error handler
+    error_handler = RotatingFileHandler(
+        'logs/error.log',
+        maxBytes=10*1024*1024,  # 10MB
+        backupCount=5
+    )
+    error_handler.setFormatter(formatter)
+    error_handler.setLevel(logging.ERROR)
+    
+    # Configure root logger
+    root_logger = logging.getLogger()
+    root_logger.setLevel(logging.DEBUG)
+    root_logger.addHandler(console_handler)
+    root_logger.addHandler(file_handler)
+    root_logger.addHandler(error_handler)
+```
+
+## Monitoring and Alerting
+```python
+import time
+import psutil
+from prometheus_client import Counter, Histogram, Gauge, start_http_server
+
+# Metrics
+REQUEST_COUNT = Counter('http_requests_total', 'Total HTTP requests', ['method', 'endpoint'])
+REQUEST_DURATION = Histogram('http_request_duration_seconds', 'HTTP request duration')
+ACTIVE_CONNECTIONS = Gauge('active_connections', 'Number of active connections')
+MEMORY_USAGE = Gauge('memory_usage_bytes', 'Memory usage in bytes')
+
+class MetricsCollector:
+    def __init__(self):
+        self.start_time = time.time()
+    
+    def collect_system_metrics(self):
+        """Collect system metrics"""
+        # Memory usage
+        memory = psutil.virtual_memory()
+        MEMORY_USAGE.set(memory.used)
+        
+        # Active connections
+        connections = len(psutil.net_connections())
+        ACTIVE_CONNECTIONS.set(connections)
+    
+    def record_request(self, method: str, endpoint: str, duration: float):
+        """Record request metrics"""
+        REQUEST_COUNT.labels(method=method, endpoint=endpoint).inc()
+        REQUEST_DURATION.observe(duration)
+
+# Start metrics server
+start_http_server(8001)
+```
+
+## CI/CD Pipeline
+```yaml
+# .github/workflows/deploy.yml
+name: Deploy to Railway
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+      - name: Run tests
+        run: pytest
+      - name: Run linting
+        run: flake8 .
+      - name: Run type checking
+        run: mypy .
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v3
+      - name: Deploy to Railway
+        uses: railwayapp/railway-deploy@v1
+        with:
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+```
+
+## Database Migrations
+```python
+# alembic.ini
+[alembic]
+script_location = alembic
+sqlalchemy.url = postgresql://user:password@localhost/dbname
+
+# alembic/env.py
+from alembic import context
+from sqlalchemy import engine_from_config, pool
+from models import Base
+
+config = context.config
+target_metadata = Base.metadata
+
+def run_migrations_offline():
+    """Run migrations in 'offline' mode."""
+    url = config.get_main_option("sqlalchemy.url")
+    context.configure(
+        url=url,
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+    )
+
+    with context.begin_transaction():
+        context.run_migrations()
+
+def run_migrations_online():
+    """Run migrations in 'online' mode."""
+    connectable = engine_from_config(
+        config.get_section(config.config_ini_section),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+
+    with connectable.connect() as connection:
+        context.configure(
+            connection=connection, target_metadata=target_metadata
+        )
+
+        with context.begin_transaction():
+            context.run_migrations()
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()
+```
+
+## Backup Strategy
+```python
+import subprocess
+import datetime
+from pathlib import Path
+
+class BackupManager:
+    def __init__(self, db_url: str, backup_dir: str):
+        self.db_url = db_url
+        self.backup_dir = Path(backup_dir)
+        self.backup_dir.mkdir(exist_ok=True)
+    
+    def create_database_backup(self):
+        """Create database backup"""
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup_file = self.backup_dir / f"db_backup_{timestamp}.sql"
+        
+        # Create backup using pg_dump
+        subprocess.run([
+            "pg_dump",
+            self.db_url,
+            "-f", str(backup_file),
+            "--verbose"
+        ])
+        
+        return backup_file
+    
+    def create_file_backup(self):
+        """Create file system backup"""
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup_file = self.backup_dir / f"files_backup_{timestamp}.tar.gz"
+        
+        # Create tar archive
+        subprocess.run([
+            "tar",
+            "-czf",
+            str(backup_file),
+            "storage/files/"
+        ])
+        
+        return backup_file
+    
+    def cleanup_old_backups(self, days_to_keep: int = 30):
+        """Clean up old backup files"""
+        cutoff_date = datetime.datetime.now() - datetime.timedelta(days=days_to_keep)
+        
+        for backup_file in self.backup_dir.glob("*.sql"):
+            if backup_file.stat().st_mtime < cutoff_date.timestamp():
+                backup_file.unlink()
+        
+        for backup_file in self.backup_dir.glob("*.tar.gz"):
+            if backup_file.stat().st_mtime < cutoff_date.timestamp():
+                backup_file.unlink()
+```
+
+## Security Configuration
+```python
+from fastapi import FastAPI
+from fastapi.middleware.httpsredirect import HTTPSRedirectMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.middleware.cors import CORSMiddleware
+
+app = FastAPI()
+
+# Force HTTPS
+app.add_middleware(HTTPSRedirectMiddleware)
+
+# Trusted hosts
+app.add_middleware(
+    TrustedHostMiddleware, 
+    allowed_hosts=["yourdomain.com", "*.yourdomain.com"]
+)
+
+# CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["https://yourdomain.com"],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["*"],
+)
+
+# Security headers
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+```

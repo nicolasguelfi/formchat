@@ -1,0 +1,318 @@
+---
+title: "Security Audit Agent"
+description: "Agent d'audit de sécurité avec détection de patterns dangereux"
+priority: 1
+category: "environment"
+tags: ["security", "audit", "patterns", "bandit", "safety"]
+globs: ["**/*.py", "**/*.env", "**/*.yaml", "**/*.yml", "**/*.json"]
+dependencies: []
+referenced_by: []
+version: "1.0.0"
+last_updated: "2024-09-28"
+---
+
+# Security Audit Agent
+
+## Vue d'ensemble
+Agent Cursor qui effectue des audits de sécurité automatiques sur le code Python, les dépendances et les fichiers de configuration. Utilise des outils réels comme `bandit` et `safety`.
+
+## Règles de déclenchement
+
+### **Audit de sécurité sur changement de code**
+```yaml
+rules:
+  - name: security_audit_on_change
+    trigger: "code_changed"
+    condition: "file_path matches '**/*.py'"
+    commands:
+      - "uv run bandit -r . -f json -ll"
+      - "uv run safety check --json"
+    parse_output: true
+    on_security_issue:
+      - type: "alert"
+        message: "🚨 Security issue: {issue} in {file}:{line}"
+        severity: "error"
+      - type: "suggest_fix"
+        message: "Secure alternative: {suggestion}"
+        action: "show_in_chat"
+    on_no_issues:
+      - type: "notify"
+        message: "✅ No security issues found"
+        severity: "info"
+```
+
+### **Audit des dépendances**
+```yaml
+  - name: dependency_security_check
+    trigger: "file_saved"
+    condition: "file_path matches 'pyproject.toml' or file_path matches 'requirements.txt'"
+    commands:
+      - "uv run safety check --json"
+      - "uv run pip-audit --format=json"
+    parse_output: true
+    on_vulnerable_dependency:
+      - type: "alert"
+        message: "🚨 Vulnerable dependency: {package} {version} - {vulnerability}"
+        severity: "error"
+      - type: "suggest_update"
+        message: "Update to secure version: {secure_version}"
+        action: "show_update_command"
+    on_secure_dependencies:
+      - type: "notify"
+        message: "✅ All dependencies are secure"
+        severity: "info"
+```
+
+### **Audit des secrets et configurations**
+```yaml
+  - name: secrets_audit
+    trigger: "file_saved"
+    condition: "file_path matches '**/.env*' or file_path matches '**/*config*.py'"
+    commands:
+      - "uv run detect-secrets scan --all-files --baseline .secrets.baseline"
+      - "grep -r 'password\\|secret\\|key\\|token' --include='*.py' --include='*.env' . | grep -v __pycache__"
+    parse_output: true
+    on_secret_found:
+      - type: "alert"
+        message: "🚨 Potential secret found: {secret_type} in {file}:{line}"
+        severity: "error"
+      - type: "suggest_secure_storage"
+        message: "Use environment variables or secure vault: {suggestion}"
+        action: "show_secure_alternative"
+    on_no_secrets:
+      - type: "notify"
+        message: "✅ No secrets found in plain text"
+        severity: "info"
+```
+
+## Commandes spécifiques
+
+### **Audit de sécurité avec bandit**
+```bash
+# Scan complet avec rapport JSON
+uv run bandit -r . -f json -ll
+
+# Scan avec exclusions spécifiques
+uv run bandit -r . -f json -ll -x tests/,migrations/
+
+# Scan d'un fichier spécifique
+uv run bandit -f json backend/api/endpoints.py
+
+# Scan avec règles spécifiques
+uv run bandit -r . -f json -t B101,B102,B601
+```
+
+### **Vérification des dépendances**
+```bash
+# Vérification des vulnérabilités
+uv run safety check --json
+
+# Audit complet des dépendances
+uv run pip-audit --format=json
+
+# Vérification des licences
+uv run pip-licenses --format=json
+```
+
+### **Détection de secrets**
+```bash
+# Scan complet pour les secrets
+uv run detect-secrets scan --all-files --baseline .secrets.baseline
+
+# Audit des fichiers de configuration
+uv run detect-secrets audit .secrets.baseline
+
+# Scan avec patterns personnalisés
+uv run detect-secrets scan --all-files --exclude-files '*.pyc' --exclude-lines '^#.*'
+```
+
+## Patterns de sécurité surveillés
+
+### **Code Python dangereux**
+```python
+# Patterns détectés par bandit
+dangerous_patterns = [
+    'eval(',           # B307: Use of possibly marked safe eval
+    'exec(',           # B102: exec_used
+    'subprocess.call(', # B603: subprocess_without_shell_equals_true
+    'os.system(',      # B605: start_process_with_a_shell
+    'pickle.loads(',   # B301: pickle
+    'yaml.load(',      # B506: yaml_load
+    'shell=True',      # B602: subprocess_popen_with_shell_equals_true
+    'tempfile.mktemp', # B306: mktemp
+    'hashlib.md5',     # B303: blacklist_calls
+    'hashlib.sha1',    # B303: blacklist_calls
+]
+```
+
+### **Secrets et credentials**
+```python
+# Patterns de secrets détectés
+secret_patterns = [
+    'password\\s*=',     # Mot de passe en dur
+    'secret\\s*=',       # Secret en dur
+    'api_key\\s*=',      # Clé API en dur
+    'token\\s*=',        # Token en dur
+    'private_key\\s*=',  # Clé privée en dur
+    'database_url\\s*=', # URL de base de données
+    'SECRET_KEY\\s*=',   # Clé secrète Django/Flask
+    'JWT_SECRET\\s*=',   # Secret JWT
+]
+```
+
+### **Vulnérabilités de dépendances**
+```json
+{
+  "vulnerabilities": [
+    {
+      "package": "requests",
+      "version": "<2.20.0",
+      "vulnerability": "CVE-2018-18074",
+      "severity": "high",
+      "description": "HTTP header injection"
+    },
+    {
+      "package": "django",
+      "version": "<2.2.0",
+      "vulnerability": "CVE-2019-6975",
+      "severity": "medium",
+      "description": "SQL injection"
+    }
+  ]
+}
+```
+
+## Actions et suggestions
+
+### **En cas de vulnérabilité de code**
+1. **Annotation du code** avec la vulnérabilité identifiée
+2. **Suggestion d'alternative sécurisée** avec exemple de code
+3. **Lien vers la documentation** de sécurité
+4. **Proposition de test de sécurité** pour valider la correction
+
+### **En cas de dépendance vulnérable**
+1. **Identification de la vulnérabilité** avec CVE
+2. **Commande de mise à jour** vers la version sécurisée
+3. **Analyse d'impact** de la mise à jour
+4. **Test de compatibilité** après mise à jour
+
+### **En cas de secret détecté**
+1. **Masquage du secret** dans les logs
+2. **Suggestion de stockage sécurisé** (variables d'environnement, vault)
+3. **Migration sécurisée** du secret
+4. **Vérification** que le secret n'est pas dans l'historique Git
+
+## Configuration
+
+### **Paramètres de l'agent**
+```yaml
+security_audit:
+  bandit_config:
+    severity: "low"
+    confidence: "low"
+    exclude_paths:
+      - "tests/"
+      - "migrations/"
+      - "__pycache__/"
+    include_tests: false
+  
+  safety_config:
+    check_updates: true
+    json_output: true
+  
+  secrets_config:
+    baseline_file: ".secrets.baseline"
+    exclude_files:
+      - "*.pyc"
+      - "*.pyo"
+    exclude_lines:
+      - "^#.*"
+      - ".*test.*"
+```
+
+### **Fichier de baseline pour les secrets**
+```json
+{
+  "version": "1.0.0",
+  "plugins_used": [
+    {
+      "name": "ArtifactoryDetector"
+    },
+    {
+      "name": "AWSKeyDetector"
+    },
+    {
+      "name": "Base64HighEntropyString",
+      "limit": 4.5
+    }
+  ],
+  "filters_used": [
+    {
+      "path": "detect_secrets.filters.allowlist.is_line_allowlisted"
+    }
+  ],
+  "results": {},
+  "generated_at": "2024-09-28T10:00:00Z"
+}
+```
+
+## Utilisation pratique
+
+### **Déclenchement automatique**
+- **Changement de code** → Audit de sécurité automatique
+- **Modification de dépendances** → Vérification des vulnérabilités
+- **Ajout de fichiers de config** → Détection de secrets
+
+### **Commandes manuelles**
+```bash
+# Dans le chat Cursor
+"Please run a security audit on the current file"
+"Check for security vulnerabilities in dependencies"
+"Scan for secrets in configuration files"
+"Audit the entire codebase for security issues"
+```
+
+### **Notifications intelligentes**
+- **🚨 Vulnérabilités critiques** avec suggestions de correction
+- **⚠️ Dépendances vulnérables** avec commandes de mise à jour
+- **🔍 Secrets détectés** avec alternatives sécurisées
+- **✅ Code sécurisé** avec confirmation
+
+## Intégration avec le projet
+
+### **Fichiers de configuration sécurité**
+```ini
+# .bandit
+[bandit]
+exclude_dirs = tests,migrations,__pycache__
+skips = B101,B601
+```
+
+```yaml
+# .safety
+safety:
+  check_updates: true
+  json_output: true
+  ignore_ids: []
+```
+
+### **Scripts de sécurité**
+```bash
+#!/bin/bash
+# scripts/security-audit.sh
+
+echo "🔍 Running security audit..."
+
+# Audit du code
+uv run bandit -r . -f json -ll > security-report.json
+
+# Audit des dépendances
+uv run safety check --json > dependencies-report.json
+
+# Détection de secrets
+uv run detect-secrets scan --all-files > secrets-report.json
+
+echo "✅ Security audit completed"
+```
+
+Cet agent utilise des **outils de sécurité réels** et des **commandes terminal** pour effectuer des audits de sécurité complets et automatiques.

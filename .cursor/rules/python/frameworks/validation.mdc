@@ -1,0 +1,182 @@
+---
+title: "JSON Schema Rules"
+description: "Extensions JSON Schema et validation pour les formulaires dynamiques"
+priority: 2
+category: "validation"
+tags: ["json-schema", "validation", "forms", "extensions"]
+globs: ["config/forms/**/*.json", "config/schemas/**/*.json", "**/*_schema.json"]
+dependencies: ["universal/development/error-handling.mdc"]
+referenced_by: ["python/frameworks/pydantic.mdc", "project/stack/langgraph.mdc", "python/frameworks/fastapi.mdc"]
+version: "1.0.0"
+last_updated: "2024-09-28"
+---
+
+# JSON Schema Rules
+
+## Imports et Références
+- REFERENCE: universal/development/error-handling.mdc#ValidationPattern
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+
+## Custom Extensions
+Use the following extensions for advanced functionality:
+
+- `x-calculations`: Dynamic field calculations
+- `x-conditional`: Field visibility rules
+- `x-validation`: Custom validation rules
+- `x-persona`: Chatbot personality configuration
+
+## Schema Validation
+Always validate JSON Schema against the base schema before processing:
+
+```python
+# Utilisation des patterns communs
+from .common_patterns import BaseError, ValidationError, logger
+
+class SchemaValidationError(BaseError):
+    """Erreur de validation de schéma"""
+    pass
+
+def validate_schema(schema: dict) -> dict:
+    """Valide un schéma JSON Schema et retourne le schéma validé"""
+    try:
+        logger.info("Validating JSON Schema")
+        
+        # Validation de base
+        validate(instance=schema, schema=BASE_SCHEMA)
+        
+        # Validation des extensions personnalisées
+        if "x-calculations" in schema:
+            validate_calculations(schema["x-calculations"])
+        
+        if "x-conditional" in schema:
+            validate_conditionals(schema["x-conditional"])
+        
+        if "x-validation" in schema:
+            validate_custom_validation(schema["x-validation"])
+        
+        logger.info("Schema validation successful")
+        return schema
+        
+    except ValidationError as e:
+        logger.error(f"Schema validation failed: {e.message}")
+        raise SchemaValidationError(f"Schema validation failed: {e.message}")
+
+def validate_calculations(calculations: dict) -> bool:
+    """Valide les calculs dynamiques"""
+    for field_name, calc_config in calculations.items():
+        if "formula" not in calc_config:
+            raise SchemaValidationError(f"Missing formula for calculation: {field_name}")
+        
+        # Validation de la formule
+        formula = calc_config["formula"]
+        if not is_valid_formula(formula):
+            raise SchemaValidationError(f"Invalid formula for {field_name}: {formula}")
+    
+    return True
+
+def validate_conditionals(conditionals: dict) -> bool:
+    """Valide les règles conditionnelles"""
+    for field_name, cond_config in conditionals.items():
+        if "condition" not in cond_config:
+            raise SchemaValidationError(f"Missing condition for field: {field_name}")
+        
+        # Validation de la condition
+        condition = cond_config["condition"]
+        if not is_valid_condition(condition):
+            raise SchemaValidationError(f"Invalid condition for {field_name}: {condition}")
+    
+    return True
+```
+
+## Extension Examples
+
+### x-calculations
+```json
+{
+  "x-calculations": {
+    "tax_amount": {
+      "formula": "income * 0.2 + (children * 1000)",
+      "description": "Calcul de l'impôt basé sur les revenus et enfants"
+    }
+  }
+}
+```
+
+### x-conditional
+```json
+{
+  "x-conditional": {
+    "driver_license": {
+      "condition": "age >= 18",
+      "action": "show",
+      "message": "Un permis de conduire est requis pour les adultes"
+    }
+  }
+}
+```
+
+### x-validation
+```json
+{
+  "x-validation": {
+    "custom": [
+      {
+        "condition": "income > 100000 AND age < 25",
+        "message": "Revenus élevés pour votre âge, vérification requise"
+      }
+    ]
+  }
+}
+```
+
+### x-persona
+```json
+{
+  "x-persona": {
+    "name": "Assistant Marie",
+    "avatar": "professional_woman",
+    "tone": "friendly_professional",
+    "language": "fr"
+  }
+}
+```
+
+## Schema Processing
+- Validate all schemas before use
+- Parse extensions after validation
+- Generate Pydantic models from validated schemas
+- Cache processed schemas for performance
+
+## Field Types and Constraints
+```python
+def create_field_from_config(field_config: dict):
+    """Crée un champ Pydantic à partir de la configuration JSON Schema"""
+    field_type = field_config.get("type", "string")
+    
+    # Type mapping
+    type_map = {
+        "string": str,
+        "integer": int,
+        "number": float,
+        "boolean": bool,
+        "array": list,
+        "object": dict
+    }
+    
+    python_type = type_map.get(field_type, str)
+    
+    # Create Field with constraints
+    constraints = {}
+    if "minimum" in field_config:
+        constraints["ge"] = field_config["minimum"]
+    if "maximum" in field_config:
+        constraints["le"] = field_config["maximum"]
+    if "minLength" in field_config:
+        constraints["min_length"] = field_config["minLength"]
+    if "maxLength" in field_config:
+        constraints["max_length"] = field_config["maxLength"]
+    if "pattern" in field_config:
+        constraints["regex"] = field_config["pattern"]
+    
+    return (python_type, Field(**constraints))
+```

@@ -1,0 +1,203 @@
+---
+title: "Project Context Rules"
+description: "Contexte métier et domaines du projet FormChat"
+priority: 1
+category: "core"
+tags: ["project", "context", "business", "domain"]
+globs: ["**/*.py", "**/*.md", "config/**/*.json"]
+dependencies: ["universal/development/error-handling.mdc"]
+referenced_by: ["project/stack/langgraph.mdc", "python/frameworks/fastapi.mdc", "project/features/i18n.mdc"]
+version: "1.0.0"
+last_updated: "2024-12-19"
+---
+
+# Project Context Rules
+
+## Imports and References
+- REFERENCE: universal/development/error-handling.mdc#ErrorHandlingPattern
+- REFERENCE: universal/development/error-handling.mdc#LoggingPattern
+
+## Vue d'ensemble du projet
+
+### **FormChat - Chatbot de Formulaires Dynamiques**
+FormChat est un système de chatbot intelligent qui génère et gère des formulaires dynamiques basés sur des schémas JSON. Le système utilise des agents LangGraph pour orchestrer les conversations et valider les données en temps réel.
+
+### **Domaines métier principaux**
+
+#### **1. Gestion des Formulaires**
+- **Formulaires dynamiques** : Génération à partir de JSON Schema
+- **Validation en temps réel** : Vérification des données pendant la saisie
+- **Calculs conditionnels** : Champs calculés basés sur d'autres valeurs
+- **Logique conditionnelle** : Affichage/masquage de champs selon les réponses
+
+#### **2. Orchestration des Conversations**
+- **Flow de conversation** : Navigation intelligente entre les questions
+- **Gestion d'état** : Suivi du contexte de la conversation
+- **Reprise de session** : Possibilité de reprendre une conversation interrompue
+- **Validation contextuelle** : Vérification cohérente des réponses
+
+#### **3. Traitement des Données**
+- **Export multi-formats** : PDF, Excel, CSV, JSON
+- **Intégration Google** : Sheets, Drive, Docs
+- **Stockage sécurisé** : Chiffrement des données sensibles
+- **Audit trail** : Traçabilité complète des actions
+
+#### **4. Personnalisation et Internationalisation**
+- **Multi-langues** : Support français, anglais, espagnol
+- **Personas configurables** : Différents styles de chatbot
+- **Thèmes adaptatifs** : Interface personnalisable
+- **Localisation** : Formats de dates, devises, etc.
+
+### **Acteurs du système**
+
+#### **Utilisateurs finaux**
+- **Remplisseurs de formulaires** : Saisissent les données via le chatbot
+- **Gestionnaires de formulaires** : Configurent et surveillent les formulaires
+- **Administrateurs** : Gèrent le système et les utilisateurs
+
+#### **Systèmes externes**
+- **Google Workspace** : Intégration Sheets/Drive/Docs
+- **Bases de données** : PostgreSQL pour la persistance
+- **Cache Redis** : Performance et sessions
+- **Services d'authentification** : OAuth, JWT
+
+### **Cas d'usage principaux**
+
+#### **1. Enquêtes et Sondages**
+```python
+# Exemple : Enquête de satisfaction client
+survey_schema = {
+    "title": "Enquête de satisfaction",
+    "properties": {
+        "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "x-persona": "friendly"
+        },
+        "comments": {
+            "type": "string",
+            "x-conditional": "rating >= 3"
+        }
+    }
+}
+```
+
+#### **2. Collecte de Données RH**
+```python
+# Exemple : Formulaire de candidature
+hr_schema = {
+    "title": "Candidature",
+    "properties": {
+        "personal_info": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "email": {"type": "string", "format": "email"}
+            }
+        },
+        "experience": {
+            "type": "array",
+            "items": {"type": "object"}
+        }
+    }
+}
+```
+
+#### **3. Formulaires Administratifs**
+```python
+# Exemple : Déclaration fiscale
+tax_schema = {
+    "title": "Déclaration fiscale",
+    "properties": {
+        "income": {
+            "type": "number",
+            "x-calculations": "total_tax = income * 0.2"
+        },
+        "deductions": {
+            "type": "array",
+            "x-validation": "sum(deductions) <= income * 0.3"
+        }
+    }
+}
+```
+
+### **Contraintes métier**
+
+#### **Performance**
+- **3000 utilisateurs simultanés** : Scalabilité horizontale
+- **< 200ms temps de réponse** : API optimisée
+- **99.9% disponibilité** : Redondance et monitoring
+- **< 1s temps de chargement initial** : Frontend optimisé
+
+#### **Sécurité et Conformité**
+- **RGPD** : Protection des données personnelles
+- **Chiffrement** : Données sensibles chiffrées
+- **Audit trail** : Traçabilité complète
+- **Authentification** : OAuth 2.0 / JWT
+
+#### **Multi-langues**
+- **Français** : Langue principale
+- **Anglais** : International
+- **Espagnol** : Expansion latino-américaine
+- **Extensible** : Ajout facile de nouvelles langues
+
+### **Intégrations critiques**
+
+#### **Google Workspace**
+```python
+# Pattern d'intégration Google
+class GoogleIntegration:
+    def __init__(self):
+        self.sheets_service = build('sheets', 'v4', credentials=creds)
+        self.drive_service = build('drive', 'v3', credentials=creds)
+    
+    async def export_to_sheets(self, data: dict, sheet_id: str):
+        """Export des données vers Google Sheets"""
+        # Implementation
+```
+
+#### **Systèmes de paiement**
+```python
+# Pattern pour les formulaires payants
+class PaymentIntegration:
+    async def process_payment(self, amount: float, user_id: str):
+        """Traitement des paiements"""
+        # Implementation Stripe/PayPal
+```
+
+### **Métriques de succès**
+
+#### **Adoption**
+- **Nombre d'utilisateurs actifs** : Objectif 10k utilisateurs
+- **Formulaires créés** : Objectif 1000 formulaires/mois
+- **Taux de complétion** : Objectif > 80%
+
+#### **Performance**
+- **Temps de réponse moyen** : < 200ms
+- **Taux d'erreur** : < 0.1%
+- **Disponibilité** : > 99.9%
+
+#### **Qualité**
+- **Satisfaction utilisateur** : Score > 4.5/5
+- **Temps de résolution des bugs** : < 24h
+- **Couverture de tests** : > 90%
+
+### **Évolutions prévues**
+
+#### **Court terme (3 mois)**
+- **IA conversationnelle** : Amélioration des réponses
+- **Templates prédéfinis** : Formulaires standards
+- **Analytics avancés** : Tableaux de bord détaillés
+
+#### **Moyen terme (6 mois)**
+- **API publique** : Intégration tierce
+- **Mobile app** : Application native
+- **Workflows automatisés** : Actions post-formulaire
+
+#### **Long terme (12 mois)**
+- **ML pour validation** : Détection d'erreurs intelligente
+- **Multi-tenant** : Architecture SaaS
+- **Marketplace** : Partage de formulaires
+
+Cette compréhension du contexte métier guide toutes les décisions techniques et architecturales du projet FormChat.

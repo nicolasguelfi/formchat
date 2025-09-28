@@ -1,0 +1,226 @@
+---
+title: "Test Monitor Agent"
+description: "Agent de surveillance des tests avec exécution automatique"
+priority: 1
+category: "environment"
+tags: ["tests", "coverage", "monitoring", "pytest"]
+globs: ["**/*.py", "**/test_*.py", "**/tests/**/*.py"]
+dependencies: []
+referenced_by: []
+version: "1.0.0"
+last_updated: "2024-09-28"
+---
+
+# Test Monitor Agent
+
+## Vue d'ensemble
+Agent Cursor qui surveille automatiquement les tests et la couverture de code. S'exécute via des commandes terminal réelles et analyse les résultats.
+
+## Règles de déclenchement
+
+### **Surveillance automatique des tests**
+```yaml
+rules:
+  - name: test_monitor_on_save
+    trigger: "file_saved"
+    condition: "file_path matches '**/*.py' and not '**/test_*.py' and not '**/tests/**'"
+    commands:
+      - "uv run pytest --maxfail=1 --disable-warnings -q --tb=short"
+    parse_output: true
+    on_failure:
+      - type: "annotate"
+        message: "🚨 Test failed: {test_name} — {error_message}"
+        severity: "error"
+      - type: "suggest_fix"
+        message: "Consider: {suggestion}"
+        action: "show_in_chat"
+    on_success:
+      - type: "notify"
+        message: "✅ All tests passed"
+        severity: "info"
+```
+
+### **Vérification de couverture**
+```yaml
+  - name: coverage_checker
+    trigger: "manual"
+    commands:
+      - "uv run pytest --cov=backend --cov-report=term-missing --cov-report=json"
+    parse_output: true
+    on_low_coverage:
+      - type: "annotate"
+        message: "⚠️ Low coverage in {file}: {coverage}% (threshold: 80%)"
+        severity: "warning"
+      - type: "suggest_tests"
+        message: "Missing tests for functions: {functions}"
+        action: "generate_test_stubs"
+    on_high_coverage:
+      - type: "notify"
+        message: "✅ Good coverage: {overall_coverage}%"
+        severity: "info"
+```
+
+### **Détection de fichiers sans tests**
+```yaml
+  - name: missing_tests_detector
+    trigger: "file_saved"
+    condition: "file_path matches 'backend/**/*.py' and not '**/test_*.py'"
+    commands:
+      - "find . -name 'test_*.py' -o -name '*_test.py' | grep -v __pycache__"
+      - "ls -la {file_path}"
+    parse_output: true
+    on_missing_test:
+      - type: "alert"
+        message: "📝 No test file found for: {file_name}"
+        severity: "warning"
+      - type: "suggest"
+        message: "Would you like me to create a test stub for this file?"
+        action: "create_test_template"
+```
+
+## Commandes spécifiques
+
+### **Exécution de tests avec analyse**
+```bash
+# Test simple avec échec rapide
+uv run pytest --maxfail=1 --disable-warnings -q --tb=short
+
+# Test avec couverture détaillée
+uv run pytest --cov=backend --cov-report=term-missing --cov-report=json
+
+# Test d'un fichier spécifique
+uv run pytest tests/test_specific_file.py -v
+
+# Test avec profiling
+uv run pytest --profile --profile-svg
+```
+
+### **Analyse de couverture**
+```bash
+# Couverture globale
+uv run coverage report
+
+# Couverture par fichier
+uv run coverage report --show-missing
+
+# Rapport HTML
+uv run coverage html
+```
+
+## Actions et suggestions
+
+### **En cas d'échec de test**
+1. **Annotation du code** avec le message d'erreur
+2. **Suggestion de correction** basée sur l'erreur
+3. **Lien vers la documentation** pertinente
+4. **Proposition de test de régression**
+
+### **En cas de couverture faible**
+1. **Identification des lignes non couvertes**
+2. **Génération de stubs de tests** pour les fonctions manquantes
+3. **Suggestion de cas de test** basés sur la logique métier
+4. **Analyse des branches conditionnelles** non testées
+
+### **En cas de fichier sans test**
+1. **Création automatique** d'un fichier de test
+2. **Template de base** avec imports et structure
+3. **Tests suggérés** basés sur les fonctions publiques
+4. **Exemples de cas de test** pour les méthodes principales
+
+## Configuration
+
+### **Paramètres de l'agent**
+```yaml
+test_monitor:
+  coverage_threshold: 80
+  max_failures: 1
+  auto_run_on_save: true
+  include_patterns:
+    - "backend/**/*.py"
+  exclude_patterns:
+    - "**/test_*.py"
+    - "**/tests/**"
+    - "**/migrations/**"
+  test_patterns:
+    - "test_*.py"
+    - "*_test.py"
+```
+
+### **Variables d'environnement**
+```bash
+# Configuration pytest
+export PYTEST_CURRENT_TEST=true
+export PYTEST_DISABLE_WARNINGS=1
+
+# Configuration coverage
+export COVERAGE_RCFILE=.coveragerc
+```
+
+## Utilisation pratique
+
+### **Déclenchement automatique**
+- **Sauvegarde** d'un fichier Python → Exécution des tests pertinents
+- **Modification** d'un test → Vérification de la syntaxe
+- **Ajout** d'une nouvelle fonction → Vérification de la couverture
+
+### **Commandes manuelles**
+```bash
+# Dans le chat Cursor
+"Please run the test suite and check for failures"
+"Check test coverage for the current file"
+"Create test stubs for missing functions"
+"Analyze test failures and suggest fixes"
+```
+
+### **Notifications intelligentes**
+- **🚨 Échecs de test** avec messages d'erreur détaillés
+- **⚠️ Couverture faible** avec suggestions d'amélioration
+- **📝 Tests manquants** avec propositions de création
+- **✅ Succès** avec statistiques de couverture
+
+## Intégration avec le projet
+
+### **Structure de tests attendue**
+```
+backend/
+├── agents/
+│   ├── form_validator.py
+│   └── test_form_validator.py
+├── models/
+│   ├── user.py
+│   └── test_user.py
+└── api/
+    ├── endpoints.py
+    └── test_endpoints.py
+```
+
+### **Fichiers de configuration**
+```ini
+# pytest.ini
+[tool:pytest]
+testpaths = tests
+python_files = test_*.py
+python_classes = Test*
+python_functions = test_*
+addopts = --strict-markers --disable-warnings
+```
+
+```ini
+# .coveragerc
+[run]
+source = backend
+omit = 
+    */tests/*
+    */migrations/*
+    */venv/*
+    */env/*
+
+[report]
+exclude_lines =
+    pragma: no cover
+    def __repr__
+    raise AssertionError
+    raise NotImplementedError
+```
+
+Cet agent utilise des **commandes terminal réelles** et des **règles YAML concrètes** pour surveiller les tests de manière automatique et intelligente.

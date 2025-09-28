@@ -1,0 +1,96 @@
+# Core Framework Dependencies
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+websockets==12.0
+
+# LangGraph and LangChain
+langgraph==0.0.32
+langchain==0.0.350
+langchain-community==0.0.8
+langchain-openai==0.0.2
+langchain-anthropic==0.0.1
+langchain-google-genai==0.0.6
+
+# Data Validation and Processing
+pydantic==2.5.0
+pydantic-settings==2.1.0
+jsonschema==4.20.0
+email-validator==2.1.0
+
+# Database and Caching
+sqlalchemy==2.0.23
+alembic==1.13.0
+asyncpg==0.29.0
+redis==5.0.1
+aioredis==2.0.1
+
+# HTTP and API
+httpx==0.25.2
+aiofiles==23.2.1
+python-multipart==0.0.6
+
+# Google Integration
+google-auth==2.25.2
+google-auth-oauthlib==1.2.0
+google-auth-httplib2==0.2.0
+google-api-python-client==2.110.0
+google-cloud-storage==2.10.0
+
+# File Processing
+python-magic==0.4.27
+pillow==10.1.0
+openpyxl==3.1.2
+pypdf2==3.0.1
+python-docx==1.1.0
+
+# Security and Encryption
+cryptography==41.0.8
+passlib[bcrypt]==1.7.4
+python-jose[cryptography]==3.3.0
+bcrypt==4.1.2
+
+# Internationalization
+babel==2.13.1
+python-gettext==5.0
+
+# Monitoring and Logging
+structlog==23.2.0
+prometheus-client==0.19.0
+sentry-sdk[fastapi]==1.38.0
+
+# Task Queue
+celery==5.3.4
+celery[redis]==5.3.4
+
+# Development and Testing
+pytest==7.4.3
+pytest-asyncio==0.21.1
+pytest-cov==4.1.0
+black==23.11.0
+ruff==0.1.7
+mypy==1.7.1
+pre-commit==3.6.0
+
+# Documentation
+mkdocs==1.5.3
+mkdocs-material==9.4.8
+mkdocstrings[python]==0.24.0
+
+# Environment and Configuration
+python-dotenv==1.0.0
+pyyaml==6.0.1
+click==8.1.7
+
+# Date and Time
+python-dateutil==2.8.2
+pytz==2023.3
+
+# Utilities
+rich==13.7.0
+typer==0.9.0
+jinja2==3.1.2
+
+# Optional: Local LLM Support
+# transformers==4.36.0
+# torch==2.1.1
+# accelerate==0.25.0

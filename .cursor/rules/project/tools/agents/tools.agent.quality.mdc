@@ -1,0 +1,371 @@
+---
+title: "Code Quality Agent"
+description: "Agent de vérification de qualité de code avec analyse en temps réel"
+priority: 1
+category: "environment"
+tags: ["quality", "linting", "formatting", "ruff", "mypy"]
+globs: ["**/*.py", "**/*.pyi"]
+dependencies: []
+referenced_by: []
+version: "1.0.0"
+last_updated: "2024-09-28"
+---
+
+# Code Quality Agent
+
+## Vue d'ensemble
+Agent Cursor qui vérifie la qualité du code Python en temps réel. Utilise des outils réels comme `ruff`, `mypy`, et `black` pour l'analyse de code, la vérification de types et le formatage.
+
+## Règles de déclenchement
+
+### **Analyse de qualité sur changement de code**
+```yaml
+rules:
+  - name: code_quality_on_change
+    trigger: "code_changed"
+    condition: "file_path matches '**/*.py'"
+    commands:
+      - "uv run ruff check --output-format=json"
+      - "uv run mypy --json-report /tmp/mypy-report.json"
+    parse_output: true
+    on_quality_issue:
+      - type: "annotate"
+        message: "🔧 Quality issue: {issue} in {file}:{line}"
+        severity: "warning"
+      - type: "suggest_fix"
+        message: "Suggested fix: {suggestion}"
+        action: "show_in_chat"
+    on_no_issues:
+      - type: "notify"
+        message: "✅ Code quality is good"
+        severity: "info"
+```
+
+### **Formatage automatique**
+```yaml
+  - name: auto_format_on_save
+    trigger: "file_saved"
+    condition: "file_path matches '**/*.py'"
+    commands:
+      - "uv run black --check --diff {file_path}"
+      - "uv run isort --check-only --diff {file_path}"
+    parse_output: true
+    on_formatting_issue:
+      - type: "suggest"
+        message: "🎨 Formatting issue detected in {file}"
+        action: "auto_format"
+      - type: "show_diff"
+        message: "Formatting changes: {diff}"
+    on_well_formatted:
+      - type: "notify"
+        message: "✅ Code is well formatted"
+        severity: "info"
+```
+
+### **Vérification de types**
+```yaml
+  - name: type_check_on_save
+    trigger: "file_saved"
+    condition: "file_path matches '**/*.py'"
+    commands:
+      - "uv run mypy {file_path} --json-report /tmp/mypy-current.json"
+    parse_output: true
+    on_type_error:
+      - type: "annotate"
+        message: "🎯 Type error: {error} in {file}:{line}"
+        severity: "error"
+      - type: "suggest_type_hint"
+        message: "Suggested type hint: {suggestion}"
+        action: "add_type_hint"
+    on_type_success:
+      - type: "notify"
+        message: "✅ Type checking passed"
+        severity: "info"
+```
+
+## Commandes spécifiques
+
+### **Analyse de qualité avec ruff**
+```bash
+# Vérification complète avec rapport JSON
+uv run ruff check --output-format=json
+
+# Vérification avec règles spécifiques
+uv run ruff check --select E,W,F --output-format=json
+
+# Vérification d'un fichier spécifique
+uv run ruff check backend/api/endpoints.py --output-format=json
+
+# Correction automatique
+uv run ruff check --fix --output-format=json
+```
+
+### **Vérification de types avec mypy**
+```bash
+# Vérification complète avec rapport JSON
+uv run mypy --json-report /tmp/mypy-report.json
+
+# Vérification stricte
+uv run mypy --strict --json-report /tmp/mypy-strict.json
+
+# Vérification d'un fichier spécifique
+uv run mypy backend/models/user.py --json-report /tmp/mypy-current.json
+```
+
+### **Formatage avec black et isort**
+```bash
+# Vérification du formatage
+uv run black --check --diff .
+
+# Formatage automatique
+uv run black .
+
+# Vérification des imports
+uv run isort --check-only --diff .
+
+# Tri automatique des imports
+uv run isort .
+```
+
+## Règles de qualité surveillées
+
+### **Erreurs de style (E)**
+```python
+# Erreurs détectées par ruff
+style_errors = [
+    'E501',  # Line too long
+    'E502',  # Unexpected indent
+    'E503',  # Missing indentation
+    'E504',  # Unindent does not match
+    'E505',  # Unexpected indent
+    'E506',  # Invalid escape sequence
+    'E507',  # Invalid escape sequence
+    'E508',  # Invalid escape sequence
+    'E509',  # Invalid escape sequence
+    'E510',  # Invalid escape sequence
+]
+```
+
+### **Avertissements (W)**
+```python
+# Avertissements détectés par ruff
+warnings = [
+    'W291',  # Trailing whitespace
+    'W292',  # No newline at end of file
+    'W293',  # Blank line contains whitespace
+    'W391',  # Blank line at end of file
+    'W503',  # Line break before binary operator
+    'W504',  # Line break after binary operator
+]
+```
+
+### **Erreurs de formatage (F)**
+```python
+# Erreurs de formatage détectées par ruff
+formatting_errors = [
+    'F401',  # Module imported but unused
+    'F402',  # Import shadowed by loop var
+    'F403',  # Star import used
+    'F404',  # Late future import
+    'F405',  # Name may be undefined
+    'F406',  # Name may be undefined
+    'F407',  # Name may be undefined
+    'F408',  # Name may be undefined
+    'F409',  # Name may be undefined
+    'F410',  # Name may be undefined
+]
+```
+
+### **Erreurs de type (mypy)**
+```python
+# Erreurs de type détectées par mypy
+type_errors = [
+    'Missing return type annotation',
+    'Missing parameter type annotation',
+    'Incompatible types in assignment',
+    'Argument type mismatch',
+    'Unsupported operand types',
+    'Name is not defined',
+    'Module has no attribute',
+    'Function is missing a type annotation',
+]
+```
+
+## Actions et suggestions
+
+### **En cas de problème de qualité**
+1. **Annotation du code** avec le problème identifié
+2. **Suggestion de correction** avec exemple de code
+3. **Correction automatique** si possible
+4. **Explication du problème** et de la solution
+
+### **En cas de problème de formatage**
+1. **Détection du problème** de formatage
+2. **Affichage du diff** des changements proposés
+3. **Formatage automatique** si demandé
+4. **Vérification** que le formatage est correct
+
+### **En cas d'erreur de type**
+1. **Identification de l'erreur** de type
+2. **Suggestion d'annotation** de type
+3. **Exemple de code** avec types corrects
+4. **Vérification** que les types sont cohérents
+
+## Configuration
+
+### **Paramètres de l'agent**
+```yaml
+code_quality:
+  ruff_config:
+    select: ["E", "W", "F", "B", "C", "N", "D", "UP", "YTT", "ANN", "S", "BLE", "FBT", "A", "COM", "C4", "DTZ", "T10", "EM", "EXE", "FA", "ISC", "ICN", "G", "INP", "PIE", "T20", "PYI", "PT", "Q", "RSE", "RET", "SLF", "SIM", "TID", "TCH", "ARG", "PTH", "TD", "FIX", "ERA", "PD", "PGH", "PL", "TRY", "FLY", "NPY", "AIR", "PERF", "FURB", "LOG", "RUF"]
+    ignore: ["E501", "W503"]
+    line-length: 88
+    target-version: "py311"
+  
+  mypy_config:
+    strict: true
+    show-error-codes: true
+    show-column-numbers: true
+    show-error-context: true
+    pretty: true
+    color-output: true
+    error-summary: true
+    no-error-summary: false
+    incremental: true
+    cache-dir: .mypy_cache
+  
+  black_config:
+    line-length: 88
+    target-version: ["py311"]
+    include: "\\.pyi?$"
+    extend-exclude: """
+    /(
+        migrations
+      | __pycache__
+      | \\.git
+      | \\.mypy_cache
+      | \\.tox
+      | \\.venv
+      | _build
+      | buck-out
+      | build
+      | dist
+    )/
+    """
+```
+
+### **Fichiers de configuration**
+```toml
+# pyproject.toml
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+select = ["E", "W", "F", "B", "C", "N", "D", "UP", "YTT", "ANN", "S", "BLE", "FBT", "A", "COM", "C4", "DTZ", "T10", "EM", "EXE", "FA", "ISC", "ICN", "G", "INP", "PIE", "T20", "PYI", "PT", "Q", "RSE", "RET", "SLF", "SIM", "TID", "TCH", "ARG", "PTH", "TD", "FIX", "ERA", "PD", "PGH", "PL", "TRY", "FLY", "NPY", "AIR", "PERF", "FURB", "LOG", "RUF"]
+ignore = ["E501", "W503"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+show_error_codes = true
+show_column_numbers = true
+show_error_context = true
+pretty = true
+color_output = true
+error_summary = true
+no_error_summary = false
+incremental = true
+cache_dir = ".mypy_cache"
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+    migrations
+  | __pycache__
+  | \.git
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | _build
+  | buck-out
+  | build
+  | dist
+)/
+'''
+
+[tool.isort]
+profile = "black"
+line_length = 88
+multi_line_output = 3
+include_trailing_comma = true
+force_grid_wrap = 0
+use_parentheses = true
+ensure_newline_before_comments = true
+```
+
+## Utilisation pratique
+
+### **Déclenchement automatique**
+- **Changement de code** → Analyse de qualité en temps réel
+- **Sauvegarde de fichier** → Vérification de formatage et types
+- **Modification d'imports** → Vérification de l'ordre et des imports inutilisés
+
+### **Commandes manuelles**
+```bash
+# Dans le chat Cursor
+"Please check code quality for the current file"
+"Format the code according to project standards"
+"Check type annotations and suggest improvements"
+"Run a full quality analysis on the project"
+```
+
+### **Notifications intelligentes**
+- **🔧 Problèmes de qualité** avec suggestions de correction
+- **🎨 Problèmes de formatage** avec diff des changements
+- **🎯 Erreurs de type** avec suggestions d'annotations
+- **✅ Code de qualité** avec confirmation
+
+## Intégration avec le projet
+
+### **Scripts de qualité**
+```bash
+#!/bin/bash
+# scripts/quality-check.sh
+
+echo "🔍 Running code quality checks..."
+
+# Analyse de qualité
+uv run ruff check --output-format=json > quality-report.json
+
+# Vérification de types
+uv run mypy --json-report /tmp/mypy-report.json
+
+# Vérification du formatage
+uv run black --check --diff . > formatting-report.txt
+
+echo "✅ Quality checks completed"
+```
+
+### **Git hooks**
+```bash
+#!/bin/sh
+# .git/hooks/pre-commit
+
+echo "🔍 Running pre-commit quality checks..."
+
+# Formatage automatique
+uv run black .
+uv run isort .
+
+# Vérification de qualité
+uv run ruff check --fix
+
+# Vérification de types
+uv run mypy --no-error-summary
+
+echo "✅ Pre-commit checks passed"
+```
+
+Cet agent utilise des **outils de qualité réels** et des **commandes terminal** pour maintenir un code de haute qualité de manière automatique et intelligente.

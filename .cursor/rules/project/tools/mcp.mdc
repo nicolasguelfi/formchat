@@ -1,0 +1,359 @@
+---
+title: "MCP Documentation Rules"
+description: "Utilisation des serveurs MCP pour la documentation en temps réel"
+priority: 1
+category: "tools"
+tags: ["mcp", "documentation", "real-time", "servers"]
+globs: ["**/*.py", "**/*.md", "**/*.json", "**/*.yaml"]
+dependencies: []
+referenced_by: ["universal/development/patterns-index.mdc", "project/stack/langgraph.mdc", "python/frameworks/fastapi.mdc"]
+version: "1.0.0"
+last_updated: "2024-09-28"
+---
+
+# MCP Documentation Rules
+
+## MCP Server Usage for Technology Documentation
+
+This project requires the use of MCP (Model Context Protocol) servers to access real-time, up-to-date documentation for all technologies used in the project.
+
+## Required MCP Servers
+
+### Core Technologies
+- **LangGraph MCP Server**: Access to latest LangGraph documentation, examples, and best practices
+- **LangChain MCP Server**: Real-time LangChain documentation and API references
+- **FastAPI MCP Server**: Latest FastAPI documentation, patterns, and examples
+- **Pydantic MCP Server**: Current Pydantic validation patterns and model definitions
+
+### Frontend Technologies
+- **ChatLit MCP Server**: ChatLit documentation and component examples
+- **Streamlit MCP Server**: Streamlit best practices and component libraries
+
+### Database & Caching
+- **PostgreSQL MCP Server**: Database optimization and query patterns
+- **Redis MCP Server**: Caching strategies and Redis patterns
+- **SQLAlchemy MCP Server**: ORM patterns and database migrations
+
+### Deployment & DevOps
+- **Railway MCP Server**: Railway deployment guides and configuration
+- **Docker MCP Server**: Containerization best practices and optimization
+- **Nginx MCP Server**: Reverse proxy configuration and optimization
+
+### Development Tools
+- **Python MCP Server**: Python best practices and language features
+- **uv MCP Server**: Package management and virtual environment setup
+- **Git MCP Server**: Version control best practices and workflows
+
+## MCP Server Configuration
+
+### Required MCP Servers List
+```json
+{
+  "mcpServers": {
+    "langgraph": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-langgraph"],
+      "env": {
+        "LANGGRAPH_API_KEY": "${LANGGRAPH_API_KEY}"
+      }
+    },
+    "langchain": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-langchain"],
+      "env": {
+        "LANGCHAIN_API_KEY": "${LANGCHAIN_API_KEY}"
+      }
+    },
+    "fastapi": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-fastapi"]
+    },
+    "pydantic": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-pydantic"]
+    },
+    "chatlit": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-chatlit"]
+    },
+    "streamlit": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-streamlit"]
+    },
+    "postgresql": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-postgresql"]
+    },
+    "redis": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-redis"]
+    },
+    "railway": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-railway"],
+      "env": {
+        "RAILWAY_TOKEN": "${RAILWAY_TOKEN}"
+      }
+    },
+    "docker": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-docker"]
+    },
+    "python": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-python"]
+    },
+    "uv": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-uv"]
+    }
+  }
+}
+```
+
+## MCP Usage Rules
+
+### 1. Always Use MCP for Documentation
+- **Never rely on outdated documentation** from training data
+- **Always query MCP servers** for current API references
+- **Verify examples** against latest documentation
+- **Check for breaking changes** in new versions
+
+### 2. Technology-Specific MCP Usage
+
+#### LangGraph Development
+```python
+# Before implementing any LangGraph feature, query MCP server for:
+# - Latest agent patterns
+# - State management best practices
+# - Error handling patterns
+# - Performance optimization tips
+
+# Example MCP query:
+# "Show me the latest LangGraph agent implementation patterns for form handling"
+```
+
+#### FastAPI Development
+```python
+# Before creating API endpoints, query MCP server for:
+# - Latest FastAPI patterns
+# - Security best practices
+# - Performance optimization
+# - Error handling conventions
+
+# Example MCP query:
+# "Show me the latest FastAPI patterns for chat API endpoints with rate limiting"
+```
+
+#### Pydantic Model Creation
+```python
+# Before creating Pydantic models, query MCP server for:
+# - Latest validation patterns
+# - Dynamic model generation
+# - Performance optimization
+# - Custom validators
+
+# Example MCP query:
+# "Show me the latest Pydantic patterns for dynamic model generation from JSON Schema"
+```
+
+### 3. MCP Query Patterns
+
+#### For Implementation
+```bash
+# Query pattern for implementation
+"Show me the latest [TECHNOLOGY] patterns for [SPECIFIC_USE_CASE] in [CONTEXT]"
+
+# Examples:
+"Show me the latest LangGraph patterns for form validation agents"
+"Show me the latest FastAPI patterns for chat endpoints with authentication"
+"Show me the latest Pydantic patterns for dynamic model generation"
+```
+
+#### For Troubleshooting
+```bash
+# Query pattern for troubleshooting
+"What are the common issues with [TECHNOLOGY] when [SPECIFIC_SCENARIO] and how to solve them?"
+
+# Examples:
+"What are the common issues with LangGraph when handling complex state management?"
+"What are the common issues with FastAPI when implementing rate limiting?"
+```
+
+#### For Best Practices
+```bash
+# Query pattern for best practices
+"What are the current best practices for [TECHNOLOGY] in [SPECIFIC_CONTEXT]?"
+
+# Examples:
+"What are the current best practices for LangGraph in production environments?"
+"What are the current best practices for FastAPI security in chat applications?"
+```
+
+### 4. MCP Server Priority
+
+#### High Priority (Always Use)
+- **LangGraph MCP Server**: Core functionality
+- **FastAPI MCP Server**: API development
+- **Pydantic MCP Server**: Data validation
+- **Python MCP Server**: Language features
+
+#### Medium Priority (Use When Relevant)
+- **PostgreSQL MCP Server**: Database operations
+- **Redis MCP Server**: Caching implementation
+- **Docker MCP Server**: Containerization
+- **Railway MCP Server**: Deployment
+
+#### Low Priority (Use as Needed)
+- **ChatLit MCP Server**: Frontend components
+- **Streamlit MCP Server**: UI development
+- **Nginx MCP Server**: Server configuration
+
+### 5. MCP Server Maintenance
+
+#### Regular Updates
+- **Weekly**: Check for MCP server updates
+- **Monthly**: Verify MCP server compatibility
+- **Quarterly**: Review MCP server configuration
+
+#### MCP Server Health Checks
+```bash
+# Check MCP server status
+mcp-server-status --all
+
+# Test MCP server connectivity
+mcp-server-test --server langgraph
+mcp-server-test --server fastapi
+mcp-server-test --server pydantic
+```
+
+#### MCP Server Logs
+```bash
+# Monitor MCP server logs
+tail -f ~/.mcp/logs/langgraph.log
+tail -f ~/.mcp/logs/fastapi.log
+tail -f ~/.mcp/logs/pydantic.log
+```
+
+## MCP Server Integration
+
+### Development Workflow
+1. **Before coding**: Query relevant MCP servers for current patterns
+2. **During development**: Use MCP servers for real-time documentation
+3. **After implementation**: Verify against MCP server best practices
+4. **Before deployment**: Check MCP servers for security updates
+
+### Code Review Process
+- **MCP Documentation Check**: Verify all implementations follow MCP server recommendations
+- **Pattern Validation**: Ensure code patterns match MCP server examples
+- **Security Review**: Check MCP servers for security best practices
+- **Performance Review**: Validate against MCP server performance guidelines
+
+### Continuous Integration
+```yaml
+# CI/CD pipeline with MCP server validation
+- name: MCP Server Validation
+  run: |
+    mcp-server-validate --all
+    mcp-server-test --server langgraph
+    mcp-server-test --server fastapi
+    mcp-server-test --server pydantic
+```
+
+## MCP Server Benefits
+
+### Real-Time Documentation
+- **Always current**: Access to latest documentation
+- **Version-specific**: Documentation for exact versions used
+- **Context-aware**: Relevant examples for project context
+
+### Best Practices
+- **Proven patterns**: Battle-tested implementation patterns
+- **Performance tips**: Optimization recommendations
+- **Security guidelines**: Up-to-date security best practices
+
+### Troubleshooting
+- **Common issues**: Known problems and solutions
+- **Debugging tips**: Step-by-step debugging guides
+- **Performance tuning**: Optimization strategies
+
+## MCP Server Compliance
+
+### Mandatory Usage
+- **All new features** must be implemented using MCP server guidance
+- **All code reviews** must verify MCP server compliance
+- **All documentation** must reference MCP server sources
+
+### Quality Assurance
+- **MCP Server Validation**: All code must pass MCP server validation
+- **Pattern Compliance**: All implementations must follow MCP server patterns
+- **Security Compliance**: All security measures must follow MCP server guidelines
+
+### Monitoring and Alerts
+- **MCP Server Status**: Monitor MCP server availability
+- **MCP Server Performance**: Track MCP server response times
+- **MCP Server Errors**: Alert on MCP server failures
+
+## MCP Server Troubleshooting
+
+### Common Issues
+- **MCP Server Unavailable**: Check network connectivity and server status
+- **MCP Server Slow**: Check server load and network latency
+- **MCP Server Errors**: Check server logs and configuration
+
+### Resolution Steps
+1. **Check MCP server status**
+2. **Verify network connectivity**
+3. **Check server logs**
+4. **Restart MCP server if needed**
+5. **Contact MCP server support if issues persist**
+
+## MCP Server Configuration Files
+
+### .mcp/config.json
+```json
+{
+  "servers": {
+    "langgraph": {
+      "enabled": true,
+      "priority": "high",
+      "timeout": 30,
+      "retries": 3
+    },
+    "fastapi": {
+      "enabled": true,
+      "priority": "high",
+      "timeout": 30,
+      "retries": 3
+    },
+    "pydantic": {
+      "enabled": true,
+      "priority": "high",
+      "timeout": 30,
+      "retries": 3
+    }
+  },
+  "logging": {
+    "level": "info",
+    "file": "~/.mcp/logs/mcp.log"
+  }
+}
+```
+
+### .mcp/credentials.json
+```json
+{
+  "langgraph": {
+    "api_key": "${LANGGRAPH_API_KEY}",
+    "base_url": "https://api.langgraph.com"
+  },
+  "langchain": {
+    "api_key": "${LANGCHAIN_API_KEY}",
+    "base_url": "https://api.langchain.com"
+  },
+  "railway": {
+    "token": "${RAILWAY_TOKEN}",
+    "base_url": "https://railway.app"
+  }
+}
+```

@@ -1,0 +1,51 @@
+# Project Structure Rules
+
+## Directory Organization
+Follow the established directory structure in PLAN_DEVELOPPEMENT.md:
+
+```
+formchat/
+├── backend/                 # Backend code
+├── frontend/               # Frontend code
+├── config/                 # Configuration files
+├── storage/                # Data storage
+└── deployment/             # Deployment configs
+```
+
+## Backend Structure
+- Keep backend and frontend code separate
+- Use modular, unitary scripts rather than monolithic orchestrators
+- Place configuration files in the `config/` directory
+- Store form schemas in `config/forms/` as JSON files
+
+## File Organization
+- One class per file (except for related classes)
+- Group related functionality in modules
+- Use clear, descriptive file names
+- Keep files focused on single responsibility
+
+## Configuration Management
+- Store all configuration in `config/` directory
+- Use environment variables for sensitive data
+- Separate development, staging, and production configs
+- Use JSON/YAML for structured configuration
+
+## Import Structure
+```python
+# Use relative imports for local modules
+from .models import UserForm
+from ..services import ValidationService
+from ...config import settings
+
+# Use absolute imports for external packages
+from fastapi import FastAPI
+from pydantic import BaseModel
+```
+
+## Module Organization
+- `models/`: Data models and schemas
+- `services/`: Business logic and external integrations
+- `agents/`: LangGraph agents
+- `api/`: API endpoints and routes
+- `config/`: Configuration and validation
+- `utils/`: Utility functions and helpers
