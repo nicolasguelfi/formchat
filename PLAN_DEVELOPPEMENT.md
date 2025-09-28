@@ -93,55 +93,215 @@ formchat/
     └── nginx.conf                 # Configuration serveur
 ```
 
-## 🚀 Plan de développement en 3 mois
+## 🚀 Plan de Développement Itératif et Incrémental (4 mois)
 
-### **Mois 1 : Fondations et JSON Schema**
+### **🎯 Approche : Sprints Opérationnels avec Tests Utilisateurs**
 
-#### **Semaine 1-2 : Setup et Architecture**
-- [x] Configuration projet avec `uv` et environnement virtuel
-- [x] Structure de base et Docker pour Railway
-- [x] Setup LangGraph avec agents de base
-- [ ] **Configuration LobeChat** : Installation et setup initial
-- [ ] **WebSocket Integration** : Connexion temps réel avec backend
+**Principe** : Chaque sprint (2 semaines) produit une **version fonctionnelle testable** avec les utilisateurs finaux, permettant une validation continue et des ajustements rapides.
 
-#### **Semaine 3-4 : Système JSON Schema + Pydantic**
-- [ ] **Extensions JSON Schema** : Développement des extensions personnalisées
-  - `x-calculations` : Calculs dynamiques
-  - `x-conditional` : Règles conditionnelles
-  - `x-validation` : Validation personnalisée
-  - `x-persona` : Configuration des assistants
-- [ ] **Parseur JSON Schema** : Support des extensions personnalisées
-- [ ] **Génération dynamique** : Modèles Pydantic à partir du JSON Schema
-- [ ] **Moteur de validation** : Validation avec Pydantic
+### **🎯 Avantages de l'Approche Itérative**
 
-### **Mois 2 : Backend et Logique Métier**
+#### **✅ Validation Continue**
+- **Feedback utilisateur** après chaque sprint
+- **Ajustements rapides** basés sur les retours réels
+- **Réduction des risques** de développement dans la mauvaise direction
+- **Amélioration continue** de l'expérience utilisateur
 
-#### **Semaine 5-6 : Agents LangGraph Spécialisés**
-- [ ] **Agent Orchestrateur** : Gestion du flux conversationnel
-- [ ] **Agent Validateur** : Validation temps réel avec Pydantic
-- [ ] **Agent Calculateur** : Exécution des calculs dynamiques
-- [ ] **Agent Fichier** : Traitement et validation des uploads
+#### **✅ Livraison de Valeur Précoce**
+- **MVP fonctionnel** dès la 2ème semaine
+- **Versions déployées** à chaque sprint
+- **Démonstrations concrètes** pour les parties prenantes
+- **Validation technique** progressive
 
-#### **Semaine 7-8 : Fonctionnalités Avancées**
-- [ ] **Système de fichiers** : Upload, validation, stockage chiffré
-- [ ] **Intégration Google** : Export automatique vers Sheets/Drive
-- [ ] **Conformité RGPD** : Chiffrement, consentement, suppression
-- [ ] **API REST + WebSocket** : Endpoints sécurisés pour LobeChat
+#### **✅ Gestion des Risques**
+- **Détection précoce** des problèmes techniques
+- **Validation des hypothèses** métier rapidement
+- **Adaptabilité** aux changements de besoins
+- **Réduction de l'incertitude** technique
 
-### **Mois 3 : Frontend et Déploiement**
+#### **✅ Motivation et Engagement**
+- **Progression visible** et mesurable
+- **Sens d'accomplissement** à chaque sprint
+- **Feedback positif** des utilisateurs
+- **Momentum** de développement maintenu
 
-#### **Semaine 9-10 : Interface LobeChat et Plugins**
-- [ ] **Plugin FormChat Principal** : Agent conversationnel intelligent
-- [ ] **Plugin Upload Fichiers** : Interface drag & drop avec prévisualisation
-- [ ] **Plugin Validation Temps Réel** : Indicateurs visuels instantanés
-- [ ] **Thèmes et Personas** : Système avancé par formulaire
-- [ ] **WebSocket Communication** : Communication temps réel avec LangGraph
+---
 
-#### **Semaine 11-12 : Déploiement et Optimisation**
-- [ ] **Déploiement Railway** : Configuration production
+## **SPRINT 1 (Semaines 1-2) : MVP Chatbot Basique**
+**🎯 Objectif** : Chatbot fonctionnel avec formulaire simple
+
+### **Fonctionnalités Sprint 1**
+- [ ] **Setup Environnement** : Configuration `uv`, Docker, Railway
+- [ ] **Chatbot Simple** : Interface LobeChat basique avec 1 agent LangGraph
+- [ ] **Formulaire Test** : Formulaire d'inscription simple (5 champs)
+- [ ] **JSON Schema Basique** : Support des champs texte, email, nombre
+- [ ] **Validation Simple** : Validation Pydantic de base
+- [ ] **Déploiement** : Version hébergée sur Railway
+
+### **Livrable Sprint 1**
+- **URL de test** : `https://formchat-v1.railway.app`
+- **Formulaire test** : Inscription utilisateur (nom, email, âge, ville, intérêts)
+- **Tests utilisateurs** : 5-10 utilisateurs testent le formulaire simple
+
+### **Critères de Validation**
+- ✅ Utilisateur peut remplir le formulaire via chat
+- ✅ Validation des champs fonctionne
+- ✅ Données sauvegardées en base
+- ✅ Interface intuitive et responsive
+
+---
+
+## **SPRINT 2 (Semaines 3-4) : Logique Conditionnelle**
+**🎯 Objectif** : Formulaires avec conditions et calculs simples
+
+### **Fonctionnalités Sprint 2**
+- [ ] **Extensions JSON Schema** : `x-conditional` et `x-calculations` basiques
+- [ ] **Agent Calculateur** : Calculs simples (ex: âge à partir de date de naissance)
+- [ ] **Logique Conditionnelle** : Affichage conditionnel de champs
+- [ ] **Formulaire Complexe** : Formulaire de demande de crédit (10 champs)
+- [ ] **Amélioration UX** : Messages d'aide et progression
+
+### **Livrable Sprint 2**
+- **URL de test** : `https://formchat-v2.railway.app`
+- **Formulaire test** : Demande de crédit avec calculs automatiques
+- **Tests utilisateurs** : 10-15 utilisateurs testent la logique conditionnelle
+
+### **Critères de Validation**
+- ✅ Champs conditionnels s'affichent selon les réponses
+- ✅ Calculs automatiques fonctionnent (ex: score de crédit)
+- ✅ Expérience utilisateur fluide et guidée
+
+---
+
+## **SPRINT 3 (Semaines 5-6) : Upload de Fichiers**
+**🎯 Objectif** : Gestion des documents et fichiers
+
+### **Fonctionnalités Sprint 3**
+- [ ] **Plugin Upload** : Upload de fichiers dans LobeChat
+- [ ] **Agent Fichier** : Validation et traitement des documents
+- [ ] **Types de Fichiers** : PDF, images, documents Office
+- [ ] **Stockage Sécurisé** : Chiffrement et stockage des fichiers
+- [ ] **Formulaire Documents** : Demande de logement avec justificatifs
+
+### **Livrable Sprint 3**
+- **URL de test** : `https://formchat-v3.railway.app`
+- **Formulaire test** : Demande de logement avec upload de documents
+- **Tests utilisateurs** : 15-20 utilisateurs testent l'upload
+
+### **Critères de Validation**
+- ✅ Upload de fichiers fonctionne (PDF, images)
+- ✅ Validation des types de fichiers
+- ✅ Stockage sécurisé des documents
+
+---
+
+## **SPRINT 4 (Semaines 7-8) : Multi-langue et Personas**
+**🎯 Objectif** : Personnalisation et internationalisation
+
+### **Fonctionnalités Sprint 4**
+- [ ] **Système Multi-langue** : Support français/anglais/espagnol
+- [ ] **Personas Configurables** : Assistants spécialisés par formulaire
+- [ ] **Thèmes Personnalisés** : Interface adaptée au contexte
+- [ ] **Formulaire International** : Sondage client multilingue
+- [ ] **Amélioration UX** : Messages personnalisés par persona
+
+### **Livrable Sprint 4**
+- **URL de test** : `https://formchat-v4.railway.app`
+- **Formulaire test** : Sondage satisfaction client multilingue
+- **Tests utilisateurs** : 20-25 utilisateurs testent les langues et personas
+
+### **Critères de Validation**
+- ✅ Changement de langue fonctionne
+- ✅ Personas adaptent le ton et les messages
+- ✅ Interface cohérente dans toutes les langues
+
+---
+
+## **SPRINT 5 (Semaines 9-10) : Intégration Google**
+**🎯 Objectif** : Export et intégration avec Google Workspace
+
+### **Fonctionnalités Sprint 5**
+- [ ] **Agent Export** : Export vers Google Sheets
+- [ ] **Intégration Drive** : Sauvegarde des fichiers sur Google Drive
+- [ ] **Synchronisation** : Mise à jour automatique des données
+- [ ] **Gestion Permissions** : Contrôle d'accès aux exports
+- [ ] **Formulaire Entreprise** : Collecte de données avec export automatique
+
+### **Livrable Sprint 5**
+- **URL de test** : `https://formchat-v5.railway.app`
+- **Formulaire test** : Collecte de données employés avec export Google
+- **Tests utilisateurs** : 25-30 utilisateurs testent l'intégration Google
+
+### **Critères de Validation**
+- ✅ Export automatique vers Google Sheets
+- ✅ Fichiers sauvegardés sur Google Drive
+- ✅ Synchronisation en temps réel
+
+---
+
+## **SPRINT 6 (Semaines 11-12) : Performance et Scalabilité**
+**🎯 Objectif** : Optimisation pour 3000 utilisateurs simultanés
+
+### **Fonctionnalités Sprint 6**
+- [ ] **Optimisation Backend** : Cache Redis, connexions async
+- [ ] **WebSocket Temps Réel** : Communication instantanée
 - [ ] **Monitoring** : Logs, métriques, alertes
-- [ ] **Tests de charge** : Validation 3000 utilisateurs simultanés
-- [ ] **Documentation** : Guide utilisateur et admin
+- [ ] **Tests de Charge** : Validation performance
+- [ ] **Formulaire Complexe** : Formulaire administratif complet (50+ champs)
+
+### **Livrable Sprint 6**
+- **URL de test** : `https://formchat-v6.railway.app`
+- **Formulaire test** : Formulaire administratif complexe
+- **Tests utilisateurs** : 50+ utilisateurs simultanés
+
+### **Critères de Validation**
+- ✅ < 200ms temps de réponse
+- ✅ 100+ utilisateurs simultanés sans problème
+- ✅ Monitoring et alertes fonctionnels
+
+---
+
+## **SPRINT 7 (Semaines 13-14) : Sécurité et RGPD**
+**🎯 Objectif** : Conformité et sécurité production
+
+### **Fonctionnalités Sprint 7**
+- [ ] **Conformité RGPD** : Consentement, anonymisation, suppression
+- [ ] **Chiffrement Complet** : Données sensibles protégées
+- [ ] **Audit Trail** : Traçabilité des actions
+- [ ] **Authentification** : Système de connexion sécurisé
+- [ ] **Formulaire Sensible** : Collecte de données médicales
+
+### **Livrable Sprint 7**
+- **URL de test** : `https://formchat-v7.railway.app`
+- **Formulaire test** : Questionnaire santé avec données sensibles
+- **Tests utilisateurs** : Validation conformité RGPD
+
+### **Critères de Validation**
+- ✅ Consentement RGPD fonctionne
+- ✅ Données chiffrées et sécurisées
+- ✅ Audit trail complet
+
+---
+
+## **SPRINT 8 (Semaines 15-16) : Production et Documentation**
+**🎯 Objectif** : Version finale et documentation complète
+
+### **Fonctionnalités Sprint 8**
+- [ ] **Déploiement Production** : Configuration Railway optimisée
+- [ ] **Documentation Utilisateur** : Guides complets
+- [ ] **API Documentation** : Documentation technique
+- [ ] **Tests Finaux** : Validation complète du système
+- [ ] **Formation** : Guide administrateur
+
+### **Livrable Sprint 8**
+- **URL Production** : `https://formchat.ai`
+- **Documentation** : Guides utilisateur et admin complets
+- **Tests utilisateurs** : Validation finale avec 100+ utilisateurs
+
+### **Critères de Validation**
+- ✅ Application stable en production
+- ✅ Documentation complète et claire
+- ✅ Formation administrateur disponible
 
 ## 🛠 Stack technique
 
@@ -283,24 +443,95 @@ formchat/
 - **Multi-langue** : Support 5+ langues
 - **Upload** : Jusqu'à 10MB par fichier
 
-## 🎯 Livrables par mois
+## 📊 Méthodologie de Tests Utilisateurs
 
-### **Mois 1** : 
-- MVP avec formulaire simple
-- Configuration JSON Schema basique
-- Interface LobeChat fonctionnelle avec plugins de base
+### **🎯 Processus de Validation Continue**
 
-### **Mois 2** :
-- Formulaires complexes avec calculs
-- Upload de fichiers via plugins
-- Intégration Google Sheets
-- WebSocket communication temps réel
+#### **1. Recrutement Utilisateurs**
+- **Sprint 1-2** : 5-15 utilisateurs (famille, amis, collègues)
+- **Sprint 3-4** : 15-25 utilisateurs (réseau professionnel)
+- **Sprint 5-6** : 25-50 utilisateurs (clients potentiels)
+- **Sprint 7-8** : 50-100+ utilisateurs (validation finale)
 
-### **Mois 3** :
-- Application complète en production
-- Plugins avancés et thèmes personnalisés
-- Monitoring et optimisations
-- Documentation complète
+#### **2. Sessions de Test (2h par sprint)**
+- **Pré-test** : Questionnaire sur l'expérience actuelle
+- **Test guidé** : Utilisation du formulaire avec observation
+- **Test libre** : Exploration autonome du système
+- **Post-test** : Feedback et suggestions d'amélioration
+
+#### **3. Métriques de Validation**
+- **Taux de Completion** : % formulaires complétés avec succès
+- **Temps de Completion** : Durée moyenne de remplissage
+- **Erreurs Utilisateur** : Nombre et type d'erreurs rencontrées
+- **Satisfaction** : Score de satisfaction (1-10)
+- **Usabilité** : Évaluation SUS (System Usability Scale)
+
+#### **4. Feedback Continu**
+- **Sessions hebdomadaires** : Retours utilisateurs après chaque sprint
+- **Ajustements rapides** : Corrections basées sur le feedback
+- **Itérations** : Améliorations pour le sprint suivant
+
+---
+
+## 📈 Progression et Métriques
+
+### **Timeline de Déploiement**
+```
+Sprint 1: formchat-v1.railway.app  (MVP basique)
+Sprint 2: formchat-v2.railway.app  (+ logique conditionnelle)
+Sprint 3: formchat-v3.railway.app  (+ upload fichiers)
+Sprint 4: formchat-v4.railway.app  (+ multi-langue)
+Sprint 5: formchat-v5.railway.app  (+ Google integration)
+Sprint 6: formchat-v6.railway.app  (+ performance)
+Sprint 7: formchat-v7.railway.app  (+ sécurité RGPD)
+Sprint 8: formchat.ai              (production finale)
+```
+
+### **Évolution des Fonctionnalités**
+- **Sprint 1** : 5 champs → Formulaire simple
+- **Sprint 2** : 10 champs → Calculs et conditions
+- **Sprint 3** : + Upload → Documents et fichiers
+- **Sprint 4** : + Multi-langue → Internationalisation
+- **Sprint 5** : + Google → Intégration workspace
+- **Sprint 6** : + Performance → Scalabilité
+- **Sprint 7** : + RGPD → Conformité
+- **Sprint 8** : Production → Application complète
+
+### **Métriques de Performance par Sprint**
+| Sprint | Utilisateurs | Temps Réponse | Taux Completion | Satisfaction |
+|--------|-------------|---------------|-----------------|--------------|
+| 1      | 5-10        | <500ms        | >80%            | >7/10        |
+| 2      | 10-15       | <400ms        | >85%            | >7.5/10      |
+| 3      | 15-20       | <300ms        | >90%            | >8/10        |
+| 4      | 20-25       | <250ms        | >90%            | >8.5/10      |
+| 5      | 25-30       | <200ms        | >95%            | >8.5/10      |
+| 6      | 50+         | <200ms        | >95%            | >9/10        |
+| 7      | 50+         | <200ms        | >95%            | >9/10        |
+| 8      | 100+        | <200ms        | >95%            | >9/10        |
+
+---
+
+## 🎯 Livrables par Sprint
+
+### **Sprint 1-2 (Mois 1)** : 
+- MVP fonctionnel avec formulaire simple
+- Tests utilisateurs avec 5-15 personnes
+- Validation de l'approche chatbot
+
+### **Sprint 3-4 (Mois 2)** :
+- Logique conditionnelle et upload de fichiers
+- Tests utilisateurs avec 15-25 personnes
+- Validation des fonctionnalités avancées
+
+### **Sprint 5-6 (Mois 3)** :
+- Intégration Google et performance
+- Tests utilisateurs avec 25-50 personnes
+- Validation de la scalabilité
+
+### **Sprint 7-8 (Mois 4)** :
+- Sécurité RGPD et production
+- Tests utilisateurs avec 50-100+ personnes
+- Validation finale et déploiement
 
 ## 🔒 Sécurité et conformité
 
